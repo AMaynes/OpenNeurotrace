@@ -10,6 +10,7 @@ import test from "node:test";
 
 import { IncrementalSha256, sha256Blob } from "../app/source-integrity.ts";
 
+/** Computes the expected digest using the host cryptography implementation. */
 function trustedSha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }

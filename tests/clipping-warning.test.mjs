@@ -1,6 +1,6 @@
 /*
 Purpose: The actual canvas helper must warn whenever its visible row clamp changes a sample.
-File Dependencies: app/page.tsx, app/waveform-peak-path.ts.
+File Dependencies: app/waveform-canvas-drawing.ts, app/waveform-peak-path.ts.
 */
 
 
@@ -10,7 +10,7 @@ import test from "node:test";
 import ts from "typescript";
 import { visitWaveformPeakSamples } from "../app/waveform-peak-path.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
 const ast = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(["confineTraceYValueToRow", "traceYOverflowsRow", "drawContinuousTrace"]);
 const declarations = ast.statements.filter((node) =>
@@ -18,13 +18,14 @@ const declarations = ast.statements.filter((node) =>
   || (ts.isVariableStatement(node) && node.declarationList.declarations.some((declaration) =>
     declaration.name.getText(ast) === "TRACE_ROW_EDGE_INSET_PX")));
 assert.equal(declarations.length, 4);
-const helpers = ts.transpileModule(declarations.map((node) => node.getText(ast)).join("\n"), {
+const helpers = ts.transpileModule(declarations.map((node) => node.getText(ast).replace(/^export /, "")).join("\n"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
 const { confine, overflows, draw } = new Function("visitWaveformPeakSamples", `${helpers}
   return { confine: confineTraceYValueToRow, overflows: traceYOverflowsRow, draw: drawContinuousTrace };
 `)(visitWaveformPeakSamples);
 
+/** Runs the trace painter and records its path and overflow result. */
 function render({ values, extrema, gaps, clamped = true, rowTop = 10, rowHeight = 60, baseline = 0, scale = 1 }) {
   const points = [];
   const context = {

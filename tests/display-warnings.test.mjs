@@ -16,6 +16,7 @@ const page = ts.createSourceFile("page.tsx", pageText, ts.ScriptTarget.Latest, t
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
 let warningNode;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isJsxElement(node) && node.openingElement.tagName.getText(page) === "details"
     && node.openingElement.attributes.properties.some((prop) => ts.isJsxAttribute(prop)
@@ -34,12 +35,14 @@ const compiled = ts.transpileModule(`const result = (${warningExpression.express
 }).outputText;
 const render = new Function("display", "require", "exports", `${compiled}\nreturn result;`);
 
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
 
+/** Flattens rendered React children to their visible text. */
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join("");
   if (tree && typeof tree === "object") return text(tree.props?.children);

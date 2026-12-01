@@ -56,14 +56,14 @@ classDiagram
   class T6["PerformanceWithMemory"]
   <<type>> T6
   class T7["PerformanceDiagnosticsCollector"]
-  class T8["ResourceCacheUsage"]
+  class T8["FileStructureNode"]
   <<type>> T8
-  class T9["BrowserResourceUsage"]
+  class T9["ResourceCacheUsage"]
   <<type>> T9
-  class T10["PerformanceWithMemory"]
+  class T10["BrowserResourceUsage"]
   <<type>> T10
-  class T11["ScanHashPipeline"]
-  <<interface>> T11
+  class T11["PerformanceWithMemory"]
+  <<type>> T11
   T7 ..> T0 : type reference
   T7 ..> T1 : type reference
   T7 ..> T2 : type reference
@@ -74,35 +74,41 @@ classDiagram
 
 ```mermaid
 classDiagram
-  class T0["HashResponse"]
-  <<type>> T0
-  class T1["PendingHash"]
+  class T0["ScanHashPipeline"]
+  <<interface>> T0
+  class T1["HashResponse"]
   <<type>> T1
-  class T2["WorkerHashPipeline"]
-  class T3["HashRequest"]
-  <<type>> T3
-  class T4["EdfAnnotationPlan"]
+  class T2["PendingHash"]
+  <<type>> T2
+  class T3["WorkerHashPipeline"]
+  class T4["HashRequest"]
   <<type>> T4
-  class T5["HashRequest"]
+  class T5["EdfAnnotationPlan"]
   <<type>> T5
-  class T6["HashResponse"]
+  class T6["HashRequest"]
   <<type>> T6
-  class T7["HashWorkerResponse"]
+  class T7["HashResponse"]
   <<type>> T7
-  class T8["SourceVerificationResult"]
+  class T8["HashWorkerResponse"]
   <<type>> T8
-  class T9["SourceVerificationOptions"]
+  class T9["SourceVerificationResult"]
   <<type>> T9
-  class T10["IncrementalSha256"]
-  class T11["Sha256BlobOptions"]
-  <<type>> T11
-  T1 ..> T0 : type reference
-  T1 ..> T6 : type reference
-  T2 ..> T0 : type reference
+  class T10["SourceVerificationOptions"]
+  <<type>> T10
+  class T11["IncrementalSha256"]
   T2 ..> T1 : type reference
-  T2 ..> T6 : type reference
-  T5 ..> T4 : type reference
-  T9 ..> T11 : type reference
+  T2 ..> T7 : type reference
+  T3 ..> T0 : type reference
+  T3 ..> T1 : type reference
+  T3 ..> T2 : type reference
+  T3 ..> T7 : type reference
+  T6 ..> T5 : type reference
+```
+
+```mermaid
+classDiagram
+  class T0["Sha256BlobOptions"]
+  <<type>> T0
 ```
 
 ## DiagnosticsOperationKind
@@ -598,6 +604,14 @@ export class PerformanceDiagnosticsCollector {
   /** Emits the snapshot. */
   private emitSnapshot() ;
 }
+```
+
+## FileStructureNode
+
+Source: [app/recording-info-panels.tsx](../../app/recording-info-panels.tsx). Kind: type.
+
+```typescript
+type FileStructureNode = { title: string; detail: string };
 ```
 
 ## ResourceCacheUsage

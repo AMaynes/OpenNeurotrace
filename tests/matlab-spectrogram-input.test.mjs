@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { matlabSpectrogramInputPlan } from "../app/matlab-spectrogram-input.ts";
 
+/** Constructs source metadata for planning spectrogram reads. */
 function metadata(rate = 200, durationSec = 20000) {
   return { channelLabels: ["LA1", "RA1", "LA3", "LA2", "ECG1", "eeg Fp1"],
     sampleRates: Array(6).fill(rate), durationSec };
@@ -31,6 +32,7 @@ function referencePlan(meta, primary, start, duration, click) {
     dataStart: times[first], baselineTime: times[clicked] };
 }
 
+/** Compares the web input plan with the MATLAB-derived reference selection. */
 function compareReference(meta, primary, start, duration, click) {
   const expected = referencePlan(meta, primary, start, duration, click);
   const actual = matlabSpectrogramInputPlan(meta, primary, start, duration, click);

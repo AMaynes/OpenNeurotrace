@@ -1,6 +1,6 @@
 /*
 Purpose: Checks shortcuts behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/page.tsx, app/shortcut-settings.tsx, app/shortcuts.ts.
+File Dependencies: app/page.tsx, app/shortcut-settings.tsx, app/shortcuts.ts, app/spectrogram-panel.tsx.
 */
 
 
@@ -76,18 +76,23 @@ test("conflicts account for focus, history precedence, and input editing", () =>
 });
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const spectrogram = await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8");
+const syntax = ts.createSourceFile("page.tsx", page + "\n" + spectrogram, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+/** Returns a depth-first list containing the given syntax node and its descendants. */
 function descendants(node) { const result = [node]; ts.forEachChild(node, (child) => { result.push(...descendants(child)); }); return result; }
 const nodes = descendants(syntax);
+/** Compiles an extracted keyboard handler with injected state and callbacks. */
 function compileHandler(expression, scope) {
   const code = ts.transpileModule(`const handler = ${expression};`, { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   return new Function(...Object.keys(scope), `${code}; return handler;`)(...Object.values(scope));
 }
+/** Finds the JSX keyboard handler for the named shortcut scope. */
 function localHandler(scopeName, scope) {
   const attr = nodes.find((node) => ts.isJsxAttribute(node) && node.name.getText(syntax) === "onKeyDown" && node.getText(syntax).includes(`"${scopeName}"`));
   assert.ok(attr, `${scopeName} handler exists`);
   return compileHandler(attr.initializer.expression.getText(syntax), { ...shortcuts, controlBindings: DEFAULT_CONTROLS, ...scope });
 }
+/** Runs global shortcuts and records which viewer commands execute. */
 function globalHarness(overrides = {}) {
   const calls = [];
   const canvas = { closest: () => null };
@@ -218,7 +223,9 @@ test("tutorial instructions and hints reflect remaps and disabled bindings", () 
 const settingsSource = await readFile(new URL("../app/shortcut-settings.tsx", import.meta.url), "utf8");
 const settingsSyntax = ts.createSourceFile("shortcut-settings.tsx", settingsSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const settingsFunction = settingsSyntax.statements.find((node) => ts.isFunctionDeclaration(node));
+/** Collects matching React elements, including nested children. */
 function elements(tree) { if (Array.isArray(tree)) return tree.flatMap(elements); return tree?.props ? [tree, ...elements(tree.props.children)] : []; }
+/** Runs shortcut settings with controlled bindings and callback capture. */
 function settingsHarness() {
   let index = 0; const state = []; const props = { bindings: structuredClone(DEFAULT_CONTROLS), onChange(next) { props.bindings = next; } };
   const code = ts.transpileModule(settingsFunction.getText(settingsSyntax), { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;

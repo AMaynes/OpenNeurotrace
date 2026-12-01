@@ -9,6 +9,7 @@ import test from "node:test";
 import { buildSessionOverview, MAX_SESSION_OVERVIEW_BARS } from "../app/session-overview.ts";
 import { RecordingOverviewCache } from "../app/recording-overview.ts";
 
+/** Builds coverage, waveform, and event metadata for the session navigator. */
 function fixture(ranges, { totalDurationSec = ranges[0].length, complete = true, step = 1, labels, units } = {}) {
   const channels = ranges.length;
   return {

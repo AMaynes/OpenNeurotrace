@@ -17,6 +17,7 @@ import {
   relativeFilePath,
 } from "../app/bids-companions.ts";
 
+/** Builds a browser File for the synthetic input without using a local recording. */
 function fixtureFile(path, contents, type = "text/plain", lastModified = 1) {
   const name = path.split("/").at(-1);
   const file = new File([contents], name, { type, lastModified });

@@ -1,8 +1,6 @@
 /*
 Purpose: Checks workflow safety behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/cursor-readout.ts, app/display-processing-worker-client.ts,
-  app/display-processing-worker.ts, app/matlab-annotations-csv.ts, app/matlab-spectrogram.ts, app/page.tsx,
-  app/source-hash-worker.ts, app/source-integrity-worker-client.ts, app/waveform-geometry.ts.
+File Dependencies: app/use-workspace-spectrogram.ts, app/workspace-display.ts, app/cursor-readout.ts, app/display-processing-worker-client.ts, app/display-processing-worker.ts, app/matlab-annotations-csv.ts, app/matlab-spectrogram.ts, app/page.tsx, app/session-map.tsx, app/source-hash-worker.ts, app/source-integrity-worker-client.ts, app/spectrogram-panel.tsx, app/use-waveform-canvas.ts, app/waveform-canvas-drawing.ts, app/waveform-geometry.ts.
 */
 
 
@@ -13,10 +11,12 @@ import { readCursorReadout } from "../app/cursor-readout.ts";
 
 const pageUrl = new URL("../app/page.tsx", import.meta.url);
 
+/** Reads the workspace coordinator as text for wiring assertions. */
 async function pageSource() {
   return (await readFile(pageUrl, "utf8")).replaceAll("\r\n", "\n");
 }
 
+/** Returns a source span between two required markers. */
 function section(source, startText, endText) {
   const start = source.indexOf(startText);
   const end = source.indexOf(endText, start + startText.length);
@@ -131,7 +131,8 @@ test("critical feedback and dialogs expose accessible semantics", async () => {
   assert.match(page, /<canvas[^>]*tabIndex=\{0\}[^>]*role="img"[^>]*onPointerCancel=\{onWavePointerCancel\}/);
   assert.match(page, /className="command-status"\s*role="status"\s*aria-live="polite"\s*aria-atomic="true"/);
   assert.match(page, /className="modal confirm-modal"[^>]*role="dialog"\s*aria-modal="true"\s*aria-label="Commit advisory"/);
-  assert.match(page, /className="session-map-modal"\s*role="dialog"\s*aria-modal="true"\s*aria-label="Session map"/);
+  const sessionMap = await readFile(new URL("../app/session-map.tsx", import.meta.url), "utf8");
+  assert.match(sessionMap, /className="session-map-modal"\s*role="dialog"\s*aria-modal="true"\s*aria-label="Session map"/);
 });
 
 test("recovery validates saved structures, preserves unreadable data, and falls back to a valid draft", async () => {
@@ -224,6 +225,7 @@ test("large-window memory and missing-data rendering stay bounded and explicit",
     pageSource(),
     readFile(new URL("../app/matlab-spectrogram.ts", import.meta.url), "utf8"),
   ]);
+  const waveCanvas = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
   const refresh = section(page, "const refreshWindow", "const timer = window.setInterval");
   assert.match(page, /displayAbortRef\.current\?\.abort\(\)/);
   assert.match(refresh, /typeof source\.getEnvelopeWindow\s*===\s*"function"/);
@@ -246,9 +248,9 @@ test("large-window memory and missing-data rendering stay bounded and explicit",
     "foreground detail must not wait for unrelated whole-file verification");
   assert.match(refresh, /onOverview:\s*publishWindowPreview/);
   assert.match(page, /FULL_SESSION_ENVELOPE_REFINEMENT\s*=\s*32/);
-  assert.match(page, /measuredTimeGridInterval\(timebase, width/);
-  assert.match(page, /formatTimeGridClock\(second, secondsPerGrid\)/);
-  assert.match(page, /MAX_INTERACTIVE_TIMELINE_ANNOTATIONS\s*=\s*400/);
+  assert.match(waveCanvas, /measuredTimeGridInterval\(timebase, width/);
+  assert.match(waveCanvas, /formatTimeGridClock\(second, secondsPerGrid\)/);
+  assert.match(await readFile(new URL("../app/workspace-display.ts", import.meta.url), "utf8"), /MAX_INTERACTIVE_TIMELINE_ANNOTATIONS\s*=\s*400/);
   assert.match(page, /clusterTimelineDensity\(/);
   assert.match(page, /timelineUsesDensity\s*\?/);
   assert.doesNotMatch(page, /function QcPanel|qcIssues/);
@@ -284,17 +286,19 @@ test("large-window memory and missing-data rendering stay bounded and explicit",
   assert.match(baseline, /Number\.isFinite\(value\)/);
   assert.match(baseline, /reservoir sampling/i);
 
-  const spectrum = section(page, "function SpectrogramPanel", "function FileStructurePanel");
-  assert.match(page, /computeFullWindowSpectrogramOffThread/);
+  const spectrum = await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8");
+  const spectrumLoad = await readFile(new URL("../app/use-workspace-spectrogram.ts", import.meta.url), "utf8");
+  assert.match(spectrumLoad, /computeFullWindowSpectrogramOffThread/);
   assert.match(page, /spectrogramState\.requestKey === spectrogramInputPlan\.requestKey/);
-  assert.match(spectrum, /Computing full-window Gabor wavelets/);
+  assert.match(spectrumLoad, /Computing full-window Gabor wavelets/);
+  assert.ok(spectrum.includes("Computing full-window Gabor wavelets"));
   assert.match(spectrogramCore, /channel\.some\(\(value\) => !Number\.isFinite\(value\)\)/);
   assert.match(spectrogramCore, /cannot compute through missing\/non-finite samples/);
   assert.match(spectrogramCore, /MATLAB_SPECTROGRAM_MAX_OUTPUT_BYTES/);
   assert.match(spectrum, /const status = inputError \|\|/);
 
-  const drawing = section(page, "const traceOrder", "if (markOnset !== null)");
-  const clippingRibbon = section(page, "function drawSampleClippingRibbon", "function expectedEDFRecordBytes");
+  const drawing = section(await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8"), "const traceOrder", "if (markOnset !== null)");
+  const clippingRibbon = section(await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8"), "function drawSampleClippingRibbon", "function boundedCanvasScale");
   assert.match(drawing, /if\s*\(rowTop\s*\+\s*rowHeight\s*<\s*plotTop\s*\|\|\s*rowTop\s*>\s*height\)\s*continue/);
   assert.match(drawing, /display\.envelopes\[channel\]/);
   assert.match(drawing, /drawContinuousTrace/);
@@ -302,10 +306,11 @@ test("large-window memory and missing-data rendering stay bounded and explicit",
   assert.doesNotMatch(page, /function drawGroupedExtrema|function drawOverviewEnvelope/);
   assert.match(clippingRibbon, /gaussianClippingHaloIntensity/);
   assert.match(clippingRibbon, /context\.fillRect\(left,\s*ribbonTop/);
-  assert.match(page, /MAX_WAVEFORM_CANVAS_SCALE\s*=\s*1/);
-  assert.match(page, /frame\.getContext\("2d",\s*\{\s*alpha:\s*false\s*\}\)/);
-  assert.match(page, /output\.drawImage\(frame, 0, 0\)/);
-  assert.match(page, /context\.lineJoin\s*=\s*"bevel"/);
+  const canvasDrawing = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  assert.match(canvasDrawing, /MAX_WAVEFORM_CANVAS_SCALE\s*=\s*1/);
+  assert.match(waveCanvas, /frame\.getContext\("2d",\s*\{\s*alpha:\s*false\s*\}\)/);
+  assert.match(waveCanvas, /output\.drawImage\(frame, 0, 0\)/);
+  assert.match(waveCanvas, /context\.lineJoin\s*=\s*"bevel"/);
   assert.match(page, /channelScrollOffsetRef\.current[\s\S]*?waveDrawRef\.current\(\)/);
   assert.doesNotMatch(page, /setChannelScrollOffset/, "vertical channel scrolling repaints imperatively without a React render per frame");
 
@@ -332,15 +337,15 @@ test("large-window memory and missing-data rendering stay bounded and explicit",
 });
 
 test("finite clipped waveform samples remain connected when zoom rebuilds the trace", async () => {
-  const page = await pageSource();
-  const rowConfinement = section(page, "const TRACE_ROW_EDGE_INSET_PX", "function traceYOverflowsRow");
+  const canvasDrawing = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  const rowConfinement = section(canvasDrawing, "const TRACE_ROW_EDGE_INSET_PX", "function traceYOverflowsRow");
   const confine = new Function(`${rowConfinement.replace(/: number/g, "")} return confineTraceYValueToRow;`)();
   assert.equal(confine(-100, 10, 60), 14, "clamped peaks leave four pixels below the previous channel boundary");
   assert.equal(confine(100, 10, 60), 66, "clamped troughs leave four pixels above the next channel boundary");
   assert.equal(confine(40, 10, 60), 40, "in-range samples keep their original vertical position");
   assert.equal(confine(-100, 10, 2), 11, "tiny rows collapse safely to their center");
-  const continuousTrace = section(page, "function drawContinuousTrace", "function drawSampleClippingRibbon");
-  const drawing = section(page, "const traceOrder", "if (markOnset !== null)");
+  const continuousTrace = section(canvasDrawing, "function drawContinuousTrace", "function drawSampleClippingRibbon");
+  const drawing = section(await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8"), "const traceOrder", "if (markOnset !== null)");
 
   assert.match(rowConfinement, /const edgeInset\s*=\s*Math\.min\(TRACE_ROW_EDGE_INSET_PX,\s*rowHeight\s*\/\s*2\)/);
   assert.match(rowConfinement, /Math\.min\(visibleBottom,\s*Math\.max\(visibleTop,\s*y\)\)/, "clipped montage strokes stay visibly inside the row clip");
@@ -365,10 +370,10 @@ test("detects recording modality instead of accepting a manual recording-type se
 
 test("measures the waveform after a recording mounts or returns from file info", async () => {
   const page = await pageSource();
-  const resize = section(page, "useLayoutEffect(() => {\n    const canvas = canvasRef.current", "const updateExpandedChannelViewport");
+  const resize = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
   assert.match(resize, /const measure\s*=\s*\(\)\s*=>/);
   assert.match(resize, /measure\(\);[\s\S]*?new ResizeObserver\(measure\)/);
-  assert.match(resize, /\},\s*\[activeSessionContentView, hasRecording\]\);/);
+  assert.match(resize, /\},\s*\[activeSessionContentView, canvasRef, hasRecording, setWaveformWidth, waveDrawRef, waveformWidthRef\]\);/);
   assert.match(page, /const MIN_WAVEFORM_WIDTH_FOR_ENVELOPE\s*=\s*64/);
 });
 

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { retainDisplayOverlap } from "../app/display-overlap.ts";
 import { centerDisplayWindow } from "../app/trace-centering.ts";
+/** Builds a synthetic prepared waveform window with test-supplied data. */
 function window(start,data,overrides={}){
  return {settingsKey:'recording/channels/filters',recordingAnchored:true,data:[Float64Array.from(data)],labels:['LA1'],units:['µV'],
   sourceIndices:[[4]],primarySourceIndices:[4],startSecs:[start],sampleRates:[2],traceBaselines:[10],envelopes:[null],...overrides};

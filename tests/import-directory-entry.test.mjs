@@ -16,10 +16,12 @@ const declarations = new Map();
 let dialog;
 let welcomeButton;
 let workspace;
+/** Returns a named JSX attribute from the selected node. */
 function attribute(node, name) {
   const item = node.openingElement.attributes.properties.find((property) => ts.isJsxAttribute(property) && property.name.getText(syntax) === name);
   return item?.initializer && ts.isStringLiteral(item.initializer) ? item.initializer.text : null;
 }
+/** Indexes production syntax nodes used by the harness. */
 function collect(node) {
   if (ts.isVariableDeclaration(node) && node.name && ts.isIdentifier(node.name)) declarations.set(node.name.text, node);
   if (ts.isJsxElement(node)) {
@@ -34,6 +36,7 @@ assert.ok(dialog, "find the actual import dialog JSX");
 assert.ok(welcomeButton, "find the actual welcome load button JSX");
 const require = createRequire(import.meta.url);
 
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(code, expression, env) {
   const javascript = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -53,32 +56,38 @@ new Function("require", "exports", filterCode)((name) => {
   return require(name);
 }, filterExports);
 
+/** Returns a production handler bound to the test environment. */
 function handler(name, env) {
   const node = declarations.get(name);
   assert.ok(node, `find actual ${name} handler`);
   return evaluate(`const actualHandler = ${node.initializer.getText(syntax)};`, "actualHandler", env);
 }
+/** Evaluates a JSX callback against the harness bindings. */
 function jsxHandler(node, name, env) {
   const attribute = node.openingElement.attributes.properties.find((property) => ts.isJsxAttribute(property) && property.name.getText(syntax) === name);
   assert.ok(attribute?.initializer && ts.isJsxExpression(attribute.initializer), `find actual ${name} JSX callback`);
   return evaluate(`const actualHandler = ${attribute.initializer.expression.getText(syntax)};`, "actualHandler", env);
 }
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
   if (tree.type === filterExports.DirectoryImportFilters) return elements(tree.type(tree.props), predicate);
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
+/** Flattens rendered React children to their visible text. */
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join(" ");
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
   return tree?.props ? text(tree.props.children) : "";
 }
+/** Finds the matching button in the rendered import controls. */
 function button(tree, name) {
   const found = elements(tree, (node) => node.type === "button" && (node.props["aria-label"] === name || text(node).trim() === name))[0];
   assert.ok(found, `find button ${name}`);
   return found;
 }
+/** Finds the control for a supported import format. */
 function formatButton(tree, label) {
   const group = elements(tree, (node) => node.props?.["aria-label"] === "Recording formats")[0];
   assert.ok(group, "recording format actions are visible");
@@ -86,6 +95,7 @@ function formatButton(tree, label) {
   assert.ok(found, `find ${label} format card`);
   return found;
 }
+/** Collects available import picker controls from the test tree. */
 function pickerButtons(ui) {
   const choices = [];
   const isAction = (node) => node.type === "button" && node.props.onClick;
@@ -104,10 +114,12 @@ function pickerButtons(ui) {
   ui.env.openImportPicker = realOpen;
   return found;
 }
+/** Provides a React state pair whose updates are observable in the test. */
 function state(env, key, initial) {
   env[key] = initial;
   env[`set${key[0].toUpperCase()}${key.slice(1)}`] = (value) => { env[key] = typeof value === "function" ? value(env[key]) : value; };
 }
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(options = {}) {
   const actions = [];
   const env = {
@@ -291,6 +303,7 @@ test("home drop instructions distinguish workspace and dialog drop targets", () 
   assert.doesNotMatch(text(ui.render()), /drop files or a folder anywhere/i);
 });
 
+/** Constructs a synthetic drop event with tracked cancellation. */
 function dropEvent(types = ["Files"]) {
   const calls = { prevented: 0, stopped: 0 };
   return { calls, dataTransfer: { types },
@@ -355,6 +368,7 @@ test("backdrop and Escape close paths clear the staged file selection", () => {
   assert.deepEqual(ui.env.stagedImportFiles, []);
 
   let escapeBranch;
+  /** Locates the production Escape handler for the import dialog. */
   function findEscape(node) {
     if (ts.isIfStatement(node) && node.expression.getText(syntax) === "showImport && !importBusy") escapeBranch = node;
     ts.forEachChild(node, findEscape);

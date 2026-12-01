@@ -48,6 +48,7 @@ test("playhead stays centered at both file edges, EOF stops, and tiny windows ge
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let effect;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useEffect"
     && node.arguments[0]?.getText(syntax).includes("const step = nextPlaybackStep")) effect = node.arguments[0].getText(syntax);
@@ -84,6 +85,7 @@ test("real playback clock scrolls while prefetching, waits without repeated read
 
 test("restoring an edge-centered view clamps file reads and refreshes a cancelled buffer even at the same offset", () => {
   let declaration;
+  /** Locates the playback expression used by the harness. */
   function find(node) {
     if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === 'commitViewStart') declaration = node.getText(syntax);
     ts.forEachChild(node, find);

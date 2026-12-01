@@ -19,8 +19,10 @@ const page = ts.createSourceFile("page.tsx", pageText, ts.ScriptTarget.Latest, t
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
 
+/** Returns parsed syntax nodes that satisfy the supplied predicate. */
 function nodesWhere(predicate) {
   const matches = [];
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
     if (predicate(node)) matches.push(node);
     ts.forEachChild(node, visit);
@@ -29,12 +31,14 @@ function nodesWhere(predicate) {
   return matches;
 }
 
+/** Extracts and evaluates a named production initializer. */
 function variable(name) {
   const matches = nodesWhere((node) => ts.isVariableDeclaration(node) && node.name.getText(page) === name);
   assert.equal(matches.length, 1, `one ${name} declaration in the page`);
   return matches[0];
 }
 
+/** Evaluates the extracted overview logic in the controlled environment. */
 function execute(source, scope) {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -42,10 +46,12 @@ function execute(source, scope) {
   return new Function(...Object.keys(scope), "require", "exports", `${compiled}\nreturn result;`)(...Object.values(scope), require, {});
 }
 
+/** Locates the source expression required by the overview harness. */
 function expression(node, scope) {
   return execute(`const result = (${node.getText(page)});`, scope);
 }
 
+/** Builds deterministic test input for the feature under test. */
 function fixture(ranges, { durationSec = ranges[0].length, complete = true, labels, recommended } = {}) {
   const channelLabels = labels ?? ranges.map((_, index) => `EEG${index + 1}`);
   const source = {
@@ -69,6 +75,7 @@ function fixture(ranges, { durationSec = ranges[0].length, complete = true, labe
   return { source, window, entry: { window, totalDurationSec: durationSec, complete, byteLength: 0 } };
 }
 
+/** Models memoization so the harness can verify reuse across renders. */
 function memoHarness(data) {
   let previousDeps;
   let previousValue;
@@ -99,6 +106,7 @@ function memoHarness(data) {
   };
 }
 
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
@@ -110,6 +118,7 @@ const overviewJsx = nodesWhere((node) => ts.isJsxElement(node)
     && prop.name.getText(page) === "className" && prop.initializer?.getText(page) === '"overview-block"'));
 assert.equal(overviewJsx.length, 1, "one full-session navigator");
 
+/** Renders the session overview with synthetic recording and annotation state. */
 function renderOverview(sessionOverview, durationSec) {
   const jumps = [];
   const actions = [];

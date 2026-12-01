@@ -1,6 +1,6 @@
 /*
 Purpose: Exercises the real canvas ribbon helper without opening a browser.
-File Dependencies: app/page.tsx, app/waveform-geometry.ts.
+File Dependencies: app/use-waveform-canvas.ts, app/waveform-canvas-drawing.ts, app/waveform-geometry.ts.
 */
 
 
@@ -15,9 +15,9 @@ import {
   traceClippingRange,
 } from "../app/waveform-geometry.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
 const helperStart = page.indexOf("function drawSampleClippingRibbon(");
-const helperEnd = page.indexOf("function expectedEDFRecordBytes(", helperStart);
+const helperEnd = page.indexOf("export function boundedCanvasScale(", helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart);
 const helper = ts.transpileModule(page.slice(helperStart, helperEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -29,6 +29,7 @@ const draw = new Function(
   "TRACE_ROW_EDGE_INSET_PX", `${helper}\nreturn drawSampleClippingRibbon;`,
 )(traceClippingRange, gaussianClippingHaloIntensity, clippingSeverityColor, clippingExcessIntensity, inset);
 
+/** Runs the clipping ribbon painter and records its rectangles. */
 function render({ minima, maxima = minima, gaps, scale, baseline = 0 }) {
   const rectangles = [];
   const context = {
@@ -79,8 +80,9 @@ test("gaps, invalid samples, and all-in-range data leave no false overflow recta
   assert.deepEqual(render({ minima: [0], maxima: [Number.NaN], scale: .003 }), []);
 });
 
-test("both exact and overview drawing restrict ribbons to clamped mode and pass the actual gain scale", () => {
-  const drawing = page.slice(page.indexOf("const traceOrder"), page.indexOf("const scaleRow"));
+test("both exact and overview drawing restrict ribbons to clamped mode and pass the actual gain scale", async () => {
+  const canvas = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const drawing = canvas.slice(canvas.indexOf("const traceOrder"), canvas.indexOf("const scaleRow"));
   assert.match(drawing, /const confineTracesToRows\s*=\s*traceDisplayMode\s*===\s*"clamped"/);
   assert.match(drawing, /if \(confineTracesToRows\s*&&\s*envelopeWindowMatchesViewport/);
   assert.match(drawing, /if \(confineTracesToRows\)\s*\{\s*drawSampleClippingRibbon/);

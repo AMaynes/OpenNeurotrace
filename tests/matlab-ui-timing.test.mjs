@@ -1,7 +1,6 @@
 /*
 Purpose: Checks matlab ui timing behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/channel-layout.ts, app/display-gain.ts, app/matlab-annotations-csv.ts, app/page.tsx,
-  app/recording-labels.ts.
+File Dependencies: app/use-workspace-spectrogram.ts, app/channel-layout.ts, app/display-gain.ts, app/matlab-annotations-csv.ts, app/page.tsx, app/recording-labels.ts, app/workspace-annotations.ts, app/workspace-readout.ts.
 */
 
 
@@ -15,12 +14,18 @@ import { validRecordingLabel } from "../app/recording-labels.ts";
 import { normalizeDisplayGain } from "../app/display-gain.ts";
 import { matlabAnnotationRows, serializeMatlabAnnotations, parseMatlabAnnotations } from "../app/matlab-annotations-csv.ts";
 
-const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const source = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-annotations.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-readout.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/use-workspace-spectrogram.ts", import.meta.url), "utf8")
+].join("\n");
 const ast = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const functions = new Map();
 const variables = new Map();
 let snapDefault;
 let annotationDragEffect;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
   if (ts.isVariableDeclaration(node)) {
@@ -37,6 +42,7 @@ visit(ast);
 const transpile = (code) => ts.transpileModule(code, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(code, expression, env = {}) {
   return new Function(...Object.keys(env), `${transpile(code)}\nreturn ${expression};`)(...Object.values(env));
 }
@@ -45,16 +51,18 @@ const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, v
 const LABELS = variable("LABELS");
 const LABEL_BY_ID = new Map(LABELS.map((label) => [label.id, label]));
 const pureNames = ["snapTime", "sampleSnapOrigin", "sourceRateForDisplayRow", "annotationTimingSampleRate", "primarySampleRate", "annotationLabel", "annotationGeometry", "normalizeAnnotationGeometry", "annotationOverlapsWindow", "sourceMeta", "blankSessionSnapshot", "migrateAnnotationList"];
-const pure = evaluate(pureNames.map((name) => functions.get(name).getText(ast)).join("\n"),
+const pure = evaluate(pureNames.map((name) => functions.get(name).getText(ast).replace(/^export /, "")).join("\n"),
   `({ ${pureNames.join(",")} })`, { clamp, LABEL_BY_ID, validRecordingLabel, DEFAULT_FILTERS: { enabled: false }, emptyBidsCompanionBundle: () => ({}) });
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 
+/** Creates a prepared-signal fixture with overridable timing and provenance. */
 function display(overrides = {}) {
   return { timingConvention: "matlab-window", viewStart: .0073,
     sampleRates: [500], sourceSampleRates: [1000], sourceIndices: [[0]],
     primarySourceIndices: [0], labels: ["LA1"], ...overrides };
 }
 const defaultMeta = { durationSec: 120, sampleRates: [1000], channelLabels: ["LA1"], name: "recording.dat" };
+/** Builds a pointer event for the interaction being exercised. */
 function pointer(overrides = {}) {
   return variable("timeFromPointer", { ...pure, clamp, useCallback: (fn) => fn,
     display: display(), meta: defaultMeta, snapMode: "none", viewStart: .0073, timebase: 1,
@@ -92,6 +100,7 @@ test("pointer timing stays in visible recording bounds and optional coarse snapp
   near(pure.snapTime(12.6, "1s", 200), 13);
 });
 
+/** Runs production annotation logic with synthetic display and selection state. */
 function annotationHarness(overrides = {}) {
   let annotations = [];
   const notices = [];
@@ -193,6 +202,7 @@ test("loading a source or applying a session snapshot clears the previous record
       emptyLabelLibrary: () => ({ aliases: [], labels: [] }),
       emptyBidsCompanionBundle: () => ({}), DEFAULT_FILTERS: { enabled: false },
       window: { cancelAnimationFrame() {} }, commitViewStart() {}, storeActiveSession() {}, cancelPendingViewFrames() {} };
+    /** Discovers state setters and refs the source transition expects. */
     function bindings(node) {
       if (ts.isIdentifier(node) && node.text.endsWith("Ref")) env[node.text] ??= { current: null };
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text.startsWith("set")) {

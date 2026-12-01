@@ -15,8 +15,9 @@ function subsystem(file) {
   if (/directory|import-selection|event-keywords/.test(file)) return 'directory';
   if (/spectrogram/.test(file)) return 'spectral';
   if (/performance|resource-usage|recording-info|source-integrity|source-hash|scan-hash/.test(file)) return 'diagnostics';
-  if (/annotation|recording-label|review-workspace|recovery|neurotrace-project|label-/.test(file)) return 'review';
-  if (/eeg-core|file-window|mat73|mat-import|mat-event|raw-dat-mapping|bids-companions|local-recording/.test(file)) return 'recording';
+  if (/annotation|recording-label|review-workspace|recovery|neurotrace-project|label-|session-map/.test(file)) return 'review';
+  if (/eeg-core|file-window|mat73|mat-import|mat-event|raw-dat-mapping|bids-companions|local-recording|workspace-source-read/.test(file)) return 'recording';
+  if (/workspace-display|waveform-canvas/.test(file)) return 'display';
   if (/page\.tsx|layout|tutorial|shortcut|workspace|session-tab|zoom-history|playback|window-amount|cursor-readout|timestamp/.test(file)) return 'workspace';
   return 'display';
 }

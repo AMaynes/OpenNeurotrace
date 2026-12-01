@@ -41,6 +41,7 @@ function matlabReference(input, factor) {
   return shifted.filter((_, i) => i % factor === 0);
 }
 
+/** Compares numeric output with the supplied tolerance. */
 function near(actual, expected, tolerance = 2e-12) {
   assert.equal(actual.length, expected.length);
   for (let i = 0; i < actual.length; i++) {

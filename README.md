@@ -36,7 +36,7 @@ Follow [Unvibe Coding a Codebase](https://github.com/AMaynes/A-Guide-on-Anti-Slo
 
 - Use descriptive names and cohesive modules. Preserve external names, persisted keys, and format contracts.
 - Begin authored code with **Purpose:** and **File Dependencies:**, then exactly two blank lines. Use project-relative paths or **None**. A required shell shebang precedes the header. JSON, binary assets, generated output, and vendored code retain their required formats.
-- Document function contracts with complete sentences. Explain units, ownership, cancellation, and non-obvious boundaries. Avoid repeating names, test descriptions, or obvious inline expressions merely to increase comment coverage. The [cleanup audit](docs/CLEANUP_AUDIT.md) records remaining literal-guide exceptions.
+- Document function contracts with complete sentences. Explain units, ownership, cancellation, and non-obvious boundaries. Source checks enforce comments on named application functions and declared test helpers. A test title or surrounding operation supplies context for short inline callbacks. See the [cleanup audit](docs/CLEANUP_AUDIT.md#workspace-follow-up) for scope.
 - Consolidate only equivalent behavior. Keep distinct error contracts separate. Check callers, dynamic imports, build configuration, and compatibility use before deleting code.
 - Keep facts in one authoritative location: commands/standards here, contracts in the technical reference, paths in STRUCTURE, outstanding work in TODO.
 - Match verification to risk. Do not change expected results to conceal behavior differences. Use synthetic data in committed fixtures and screenshots.

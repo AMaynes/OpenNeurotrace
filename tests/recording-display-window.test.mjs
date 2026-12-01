@@ -10,6 +10,7 @@ import { buildMatlabDisplayWindow } from "../app/matlab-display-window.ts";
 import { createRecordingDisplayCache } from "../app/recording-display-window.ts";
 import { centerDisplayWindow } from "../app/trace-centering.ts";
 
+/** Creates independently readable signal data and source metadata for a fixed-grid display window. */
 function fixture(rates = [1000,1000,1000], duration = 80) {
  const arrays=rates.map((rate,row)=>Float32Array.from({length:rate*duration},(_,i)=>{
   const t=i/rate;
@@ -30,12 +31,14 @@ function fixture(rates = [1000,1000,1000], duration = 80) {
 const open=(source,cache,start,extra={},options={})=>buildMatlabDisplayWindow({source,startSec:start,durationSec:20,
  pixelWidth:16384,channelIndices:source.meta.sampleRates.map((_,i)=>i),montage:"referential",recordingAnchored:true,...extra},
  {recordingCache:cache,fallbackToMainThread:true,...options});
+/** Returns deterministic sample values for the requested synthetic interval. */
 function samples(window,row=0) {
  const envelope=window.envelopes[row];
  const step=envelope?.bucketDurationSec??1/window.sampleRates[row];
  return new Map([...window.data[row]].map((value,i)=>[Math.round((window.startSecs[row]+i*step)*1e9),
   [value,envelope?.minima[i],envelope?.maxima[i],envelope?.gaps[i]]]));
 }
+/** Compares shared samples between independently requested windows. */
 function assertOverlap(a,b) {
  for(let row=0;row<a.data.length;row++) {
   const before=samples(a,row),after=samples(b,row); let count=0;

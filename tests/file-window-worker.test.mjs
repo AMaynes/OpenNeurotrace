@@ -18,11 +18,13 @@ import {
 } from "../app/file-window.ts";
 import { EDFSource, RawDatSource } from "../app/eeg-core.ts";
 
+/** Writes a fixed-width header field at the requested byte offset. */
 function putFixed(target, start, width, value) {
   const encoded = new TextEncoder().encode(String(value).padEnd(width, " ").slice(0, width));
   target.set(encoded, start);
 }
 
+/** Builds an EDF fixture with different sample rates across channels. */
 function makeMixedRateEDF() {
   const signals = [
     {
@@ -102,6 +104,7 @@ function makeMixedRateEDF() {
   return new File([header, data], "mixed-rate.edf", { lastModified: 1 });
 }
 
+/** Encodes synthetic signed samples in the DAT fixture format. */
 function rawDatBlob(frames) {
   const channelCount = frames[0]?.length ?? 0;
   const bytes = new Uint8Array(frames.length * channelCount * 2);
@@ -112,6 +115,7 @@ function rawDatBlob(frames) {
   return new Blob([bytes]);
 }
 
+/** Compares decoded samples, timing, channel order, and metadata to the reference window. */
 function assertWindowExactlyMatches(actual, expected) {
   assert.deepEqual(
     actual.data.map((channel) => [...channel]),

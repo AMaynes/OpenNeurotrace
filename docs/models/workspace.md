@@ -16,76 +16,42 @@ classDiagram
   <<interface>> T4
   class T5["CursorReadout"]
   <<type>> T5
-  class T6["Reliability"]
+  class T6["PlacementIntent"]
   <<type>> T6
-  class T7["Geometry"]
+  class T7["AnnotationDragPatch"]
   <<type>> T7
-  class T8["TrackId"]
+  class T8["AnnotationSelectionBox"]
   <<type>> T8
-  class T9["AnnotationStatus"]
+  class T9["WavePointerState"]
   <<type>> T9
-  class T10["AnnotationOrigin"]
+  class T10["Candidate"]
   <<type>> T10
-  class T11["PlacementIntent"]
+  class T11["AnnotationHistorySnapshot"]
   <<type>> T11
-```
-
-```mermaid
-classDiagram
-  class T0["AnnotationDragPatch"]
-  <<type>> T0
-  class T1["AnnotationSelectionBox"]
-  <<type>> T1
-  class T2["InspectionBox"]
-  <<type>> T2
-  class T3["WavePointerState"]
-  <<type>> T3
-  class T4["LabelDefinition"]
-  <<type>> T4
-  class T5["ChannelScope"]
-  <<type>> T5
-  class T6["TraceDisplayMode"]
-  <<type>> T6
-  class T7["SnapMode"]
-  <<type>> T7
-  class T8["Annotation"]
-  <<type>> T8
-  class T9["Candidate"]
-  <<type>> T9
-  class T10["AnnotationHistorySnapshot"]
-  <<type>> T10
-  class T11["WorkspaceHistorySnapshot"]
-  <<type>> T11
-  T0 ..> T8 : type reference
-  T8 ..> T5 : type reference
-  T8 ..> T6 : type reference
-  T8 ..> T7 : type reference
-  T10 ..> T8 : type reference
-  T10 ..> T9 : type reference
   T11 ..> T10 : type reference
 ```
 
 ```mermaid
 classDiagram
-  class T0["MatlabExportIdentity"]
+  class T0["WorkspaceHistorySnapshot"]
   <<type>> T0
-  class T1["RawDatMapping"]
+  class T1["MatlabExportIdentity"]
   <<type>> T1
-  class T2["UploadErrorMessage"]
+  class T2["RawDatMapping"]
   <<type>> T2
-  class T3["ImportChoice"]
+  class T3["UploadErrorMessage"]
   <<type>> T3
-  class T4["DirectoryOpenRequest"]
+  class T4["ImportChoice"]
   <<type>> T4
-  class T5["DirectoryCatalog"]
+  class T5["DirectoryOpenRequest"]
   <<type>> T5
-  class T6["DirectoryCatalogWorkspace"]
+  class T6["DirectoryCatalog"]
   <<type>> T6
-  class T7["SourceImportContext"]
+  class T7["DirectoryCatalogWorkspace"]
   <<type>> T7
-  class T8["SessionTab"]
+  class T8["SourceImportContext"]
   <<type>> T8
-  class T9["DisplayWindow"]
+  class T9["SessionTab"]
   <<type>> T9
   class T10["RawWindowCache"]
   <<type>> T10
@@ -102,91 +68,78 @@ classDiagram
   <<type>> T1
   class T2["RecoveredProject"]
   <<type>> T2
-  class T3["SpectrogramTool"]
+  class T3["PlaybackCoverage"]
   <<type>> T3
-  class T4["SpectrogramZoomBox"]
+  class T4["ShortcutAction"]
   <<type>> T4
-  class T5["SpectrogramPanelProps"]
+  class T5["ShortcutScope"]
   <<type>> T5
-  class T6["FileStructureNode"]
+  class T6["ControlBindings"]
   <<type>> T6
-  class T7["PlaybackCoverage"]
+  class T7["KeyEvent"]
   <<type>> T7
-  class T8["ShortcutAction"]
+  class T8["TutorialCenterProps"]
   <<type>> T8
-  class T9["ShortcutScope"]
+  class T9["Tour"]
   <<type>> T9
-  class T10["ControlBindings"]
+  class T10["TourSurface"]
   <<type>> T10
-  class T11["KeyEvent"]
+  class T11["TutorialAction"]
   <<type>> T11
-  T5 ..> T10 : type reference
-  T10 ..> T8 : type reference
+  T6 ..> T4 : type reference
+  T8 ..> T6 : type reference
 ```
 
 ```mermaid
 classDiagram
-  class T0["TutorialCenterProps"]
+  class T0["TutorialAssistAction"]
   <<type>> T0
-  class T1["Tour"]
+  class T1["TutorialMilestones"]
   <<type>> T1
-  class T2["TourSurface"]
+  class T2["TutorialTopic"]
   <<type>> T2
-  class T3["TutorialAction"]
+  class T3["TutorialReveal"]
   <<type>> T3
-  class T4["TutorialAssistAction"]
+  class T4["TutorialStep"]
   <<type>> T4
-  class T5["TutorialMilestones"]
+  class T5["TutorialLesson"]
   <<type>> T5
-  class T6["TutorialTopic"]
+  class T6["TutorialRect"]
   <<type>> T6
-  class T7["TutorialReveal"]
+  class T7["TutorialCoachPosition"]
   <<type>> T7
-  class T8["TutorialStep"]
+  class T8["WindowTimeUnit"]
   <<type>> T8
-  class T9["TutorialLesson"]
+  class T9["WorkspaceTab"]
   <<type>> T9
-  class T10["TutorialRect"]
+  class T10["InfoTab"]
   <<type>> T10
-  class T11["TutorialCoachPosition"]
+  class T11["LabelTab"]
   <<type>> T11
-  T0 ..> T4 : type reference
-  T0 ..> T6 : type reference
-  T0 ..> T7 : type reference
-  T2 ..> T10 : type reference
-  T8 ..> T3 : type reference
-  T8 ..> T4 : type reference
-  T8 ..> T7 : type reference
-  T9 ..> T6 : type reference
-  T9 ..> T8 : type reference
-```
-
-```mermaid
-classDiagram
-  class T0["WindowTimeUnit"]
-  <<type>> T0
-  class T1["WorkspaceTab"]
-  <<type>> T1
-  class T2["InfoTab"]
-  <<type>> T2
-  class T3["LabelTab"]
-  <<type>> T3
-  class T4["WorkspaceToolId"]
-  <<type>> T4
-  class T5["ToolbarToolId"]
-  <<type>> T5
-  class T6["SpectrogramFrequencyRange"]
-  <<type>> T6
-  class T7["ZoomView"]
-  <<type>> T7
-  class T8["ZoomHistoryEntry"]
-  <<type>> T8
-  class T9["ZoomGestureState"]
-  <<type>> T9
+  T4 ..> T0 : type reference
+  T4 ..> T3 : type reference
+  T5 ..> T2 : type reference
   T5 ..> T4 : type reference
-  T7 ..> T6 : type reference
-  T8 ..> T7 : type reference
-  T9 ..> T8 : type reference
+```
+
+```mermaid
+classDiagram
+  class T0["WorkspaceToolId"]
+  <<type>> T0
+  class T1["ToolbarToolId"]
+  <<type>> T1
+  class T2["SpectrogramFrequencyRange"]
+  <<type>> T2
+  class T3["ZoomView"]
+  <<type>> T3
+  class T4["ZoomHistoryEntry"]
+  <<type>> T4
+  class T5["ZoomGestureState"]
+  <<type>> T5
+  T1 ..> T0 : type reference
+  T3 ..> T2 : type reference
+  T4 ..> T3 : type reference
+  T5 ..> T4 : type reference
 ```
 
 ## ChannelGroupingMode
@@ -310,46 +263,6 @@ export type CursorReadout =
   };
 ```
 
-## Reliability
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type Reliability = "gold" | "silver" | "bronze" | "gray";
-```
-
-## Geometry
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type Geometry = "point" | "interval" | "window" | "session";
-```
-
-## TrackId
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type TrackId = "context" | "windowed" | "instance";
-```
-
-## AnnotationStatus
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type AnnotationStatus = "draft" | "committed" | "suggestion";
-```
-
-## AnnotationOrigin
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type AnnotationOrigin = "manual" | "imported" | "detector" | "legacy";
-```
-
 ## PlacementIntent
 
 Source: [app/page.tsx](../../app/page.tsx). Kind: type.
@@ -374,24 +287,6 @@ Source: [app/page.tsx](../../app/page.tsx). Kind: type.
 type AnnotationSelectionBox = { left: number; top: number; width: number; height: number };
 ```
 
-## InspectionBox
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type InspectionBox = {
-  dragged: boolean;
-  start: number;
-  end: number;
-  startRow: number;
-  endRow: number;
-  top: number;
-  bottom: number;
-  channelLabels: string[];
-  sourceIndices: number[];
-};
-```
-
 ## WavePointerState
 
 Source: [app/page.tsx](../../app/page.tsx). Kind: type.
@@ -404,126 +299,6 @@ type WavePointerState = {
   startTime: number;
   startRow: number;
   moved: boolean;
-};
-```
-
-## LabelDefinition
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type LabelDefinition = {
-  id: string;
-  name: string;
-  short: string;
-  color: string;
-  geometry: Geometry;
-  track: TrackId;
-  defaultDuration: number;
-  category: "Context" | "Seizure" | "Rhythmic / periodic" | "Ictal pathology" | "Sleep stage" | "Other";
-  hidden?: boolean;
-  dictionaryLabel?: DictionaryLabel;
-};
-```
-
-## ChannelScope
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type ChannelScope = {
-  displayLabel: string;
-  montage: MontageMode;
-  primarySourceIndex: number;
-  sourceIndices: number[];
-  sourceLabels: string[];
-};
-```
-
-## TraceDisplayMode
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type TraceDisplayMode = "clamped" | "overlap";
-```
-
-## SnapMode
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type SnapMode = "none" | "1s" | "100ms" | "sample";
-```
-
-## Annotation
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type Annotation = {
-  id: string;
-  labelId: string;
-  start: number;
-  end: number;
-  track: TrackId;
-  geometry: Geometry;
-  channels: number[];
-  confidence: number;
-  reliability: Reliability;
-  origin: AnnotationOrigin;
-  reviewer: string;
-  notes: string;
-  status: AnnotationStatus;
-  candidateId?: string;
-  /** Original recording evidence survives edits, recovery, and exports unchanged. */
-  recordingLabel?: RecordingLabel;
-  sourceLabel?: string;
-  dictionaryLabel?: DictionaryLabel;
-  channelScope?: ChannelScope;
-  /** Plot-axis seconds stay authoritative; this records their source-grid offset. */
-  sourceTimeOffsetSec?: number;
-  /** Preserve the creation grid for later movement, including unscoped mixed-rate labels. */
-  timingSampleRateHz?: number;
-  revisions?: Array<{
-    revision: number;
-    committedAt: string;
-    labelId: string;
-    start: number;
-    end: number;
-    confidence: number;
-    reviewer: string;
-    notes: string;
-    reliability: Reliability;
-    origin: AnnotationOrigin;
-    geometry: Geometry;
-    track: TrackId;
-    channels: number[];
-    channelScope?: ChannelScope;
-    sourceHash: string;
-    sourceContentHash: string;
-    candidateId?: string;
-    displaySnapshot: {
-      montage: MontageMode;
-      filters: DisplayFilterSettings;
-      gain: number;
-      snapMode: SnapMode;
-      timingConvention?: "matlab-window";
-      traceDisplayMode: TraceDisplayMode;
-      selectedSourceChannels: number[];
-    };
-    sourceSnapshot: {
-      format: RecordingMeta["format"];
-      durationSec: number;
-      sampleRates: number[];
-      assumptions: string[];
-      warnings: string[];
-      interpretation?: Record<string, unknown>;
-    };
-  }>;
-  revision: number;
-  createdAt: string;
-  updatedAt: string;
 };
 ```
 
@@ -688,54 +463,6 @@ type SessionTab = {
 };
 ```
 
-## DisplayWindow
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type DisplayWindow = {
-  /** Wider prepared data used by continuously scrolling playback. */
-  playbackBuffer?: boolean;
-  /** Processing identity prevents old values appearing under newly selected controls. */
-  settingsKey?: string;
-  data: SignalSamples[];
-  /** Recording references stay fixed during panning, progressive loads, and painting. */
-  traceBaselines: number[];
-  recordingAnchored?: boolean;
-  /** Exact source extrema retained for clipping and dropout metadata. */
-  envelopes: Array<{
-    minima: SignalSamples;
-    maxima: SignalSamples;
-    gaps: Uint8Array;
-    variation?: Float32Array;
-    startSec: number;
-    bucketDurationSec: number;
-  } | null>;
-  labels: string[];
-  sampleRates: number[];
-  sourceSampleRates: number[];
-  sourceStartSampleIndices?: (number | null)[];
-  timingConvention?: "matlab-window";
-  /** Absolute time represented by sample zero for each displayed row. */
-  startSecs: number[];
-  units: string[];
-  sourceIndices: number[][];
-  primarySourceIndices: number[];
-  warnings: string[];
-  viewStart: number;
-  /** Requested duration used to prepare this display, not an inferred sample count. */
-  viewDuration?: number;
-  flatlineRegions: Array<{ startSec: number; endSec: number }>;
-  /** Only present while drawing a progressively indexed recording overview. */
-  indexedThroughSec?: number;
-  /** A coarse preview is usable while the requested finer grid is still loading. */
-  refiningOverview?: boolean;
-  processingThroughSec?: number;
-  /** Absolute start of the unread tail, never represented as a flat signal. */
-  unreadAfterSec?: number;
-};
-```
-
 ## RawWindowCache
 
 Source: [app/page.tsx](../../app/page.tsx). Kind: type.
@@ -851,64 +578,6 @@ type RecoveredProject = {
   matlabExportIdentity: MatlabExportIdentity | null;
   recordingLabelsImported: boolean;
 };
-```
-
-## SpectrogramTool
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type SpectrogramTool = "browse" | "box-zoom";
-```
-
-## SpectrogramZoomBox
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type SpectrogramZoomBox = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-};
-```
-
-## SpectrogramPanelProps
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type SpectrogramPanelProps = {
-  toolsHost?: HTMLDivElement | null;
-  controlBindings: ControlBindings;
-  waveformCanvasRef: React.RefObject<HTMLCanvasElement | null>;
-  spectrum: MatlabSpectrogramResult | null;
-  progress: number;
-  sampleRate: number;
-  channelCount: number;
-  inputError: string;
-  viewStart: number;
-  viewDuration: number;
-  sessionDuration: number;
-  cursor: number;
-  label: string;
-  onPreviewStart(start: number): void;
-  onCommitStart(start: number): void;
-  onCenter(time: number): void;
-  frequencyRange: SpectrogramFrequencyRange;
-  onFrequencyRangeChange(range: SpectrogramFrequencyRange): void;
-  onZoom(range: { start: number; end: number } | null, frequencyRange?: SpectrogramFrequencyRange): void;
-  onHelp(): void;
-};
-```
-
-## FileStructureNode
-
-Source: [app/page.tsx](../../app/page.tsx). Kind: type.
-
-```typescript
-type FileStructureNode = { title: string; detail: string };
 ```
 
 ## PlaybackCoverage

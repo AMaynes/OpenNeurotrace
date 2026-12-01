@@ -1,6 +1,6 @@
 /*
 Purpose: Checks trace centering behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/channel-layout.ts, app/page.tsx, app/trace-centering.ts, app/waveform-geometry.ts.
+File Dependencies: app/channel-layout.ts, app/page.tsx, app/trace-centering.ts, app/use-waveform-canvas.ts, app/waveform-geometry.ts.
 */
 
 
@@ -11,6 +11,7 @@ import { centerDisplayWindow } from "../app/trace-centering.ts";
 import { orderElectrodeDisplayRows } from "../app/channel-layout.ts";
 import { clippingExcessIntensity, traceClippingRange } from "../app/waveform-geometry.ts";
 
+/** Builds a synthetic prepared waveform window with test-supplied data. */
 function window(overrides = {}) {
   return {
     data: [Float32Array.of(480, 500, 520)], labels: ["A1"], sourceIndices: [[0]],
@@ -83,7 +84,8 @@ test("the viewer centers every prepared publication and paints from that immutab
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.match(page, /const publishDisplay = \(next: DisplayWindow\) => \{[\s\S]*?centerDisplayWindow\(next\)/);
   assert.equal(page.match(/publishDisplay\(nextDisplay\)/g)?.length, 4);
-  const draw = page.slice(page.indexOf("const traceOrder"), page.indexOf("const scaleRow"));
+  const canvas = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const draw = canvas.slice(canvas.indexOf("const traceOrder"), canvas.indexOf("const scaleRow"));
   assert.equal(draw.match(/display\.traceBaselines\[channel\]/g)?.length, 2);
   assert.doesNotMatch(page, /traceBaselineCacheRef|setTraceCenters|recenter-button/);
 });

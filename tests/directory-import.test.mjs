@@ -10,6 +10,7 @@ import test from "node:test";
 import { DirectoryImportError, directoryRecordingFiles, planDirectoryImport } from "../app/directory-import.ts";
 import { analyzeBidsCompanions } from "../app/bids-companions.ts";
 
+/** Constructs a browser File with the supplied relative path. */
 function fileAt(path) {
   const file = new File([], path.replaceAll("\\", "/").split("/").at(-1), { lastModified: 1 });
   Object.defineProperty(file, "webkitRelativePath", { value: path });
@@ -20,12 +21,14 @@ function fileAt(path) {
   return file;
 }
 
+/** Creates a text fixture with its simulated folder-relative path. */
 function textFileAt(path, contents) {
   const file = new File([contents], path.split("/").at(-1));
   Object.defineProperty(file, "webkitRelativePath", { value: path });
   return file;
 }
 
+/** Asserts that the attempted operation reports the expected domain error. */
 function expectError(files, format, code) {
   let failure;
   assert.throws(() => planDirectoryImport(files, format), (error) => {

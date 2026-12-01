@@ -92,6 +92,7 @@ test("EDF progressive reads stop on preview cancellation and never emit later sn
   assert.equal(snapshots, 1);
 });
 
+/** Converts fixed-width EDF field text into Latin-1 bytes. */
 function latin1Bytes(text, width) {
   const output = new Uint8Array(width).fill(0x20);
   for (let index = 0; index < Math.min(width, text.length); index += 1) {
@@ -100,11 +101,13 @@ function latin1Bytes(text, width) {
   return output;
 }
 
+/** Writes a space-padded field at its EDF header offset. */
 function writeFixed(target, offset, text, width) {
   target.set(latin1Bytes(String(text), width), offset);
   return offset + width;
 }
 
+/** Builds an EDF fixture from the supplied channel and record layout. */
 function makeEDF(signals, recordCount = 2, recordDurationSec = 1) {
   const signalCount = signals.length;
   const headerBytes = 256 + signalCount * 256;
@@ -160,6 +163,7 @@ function makeEDF(signals, recordCount = 2, recordDurationSec = 1) {
   return new File([header, data], "worker-envelope.edf", { lastModified: 1 });
 }
 
+/** Builds a browser File for the synthetic input without using a local recording. */
 function fixtureFile() {
   return makeEDF([
     {
@@ -185,6 +189,7 @@ function fixtureFile() {
   ]);
 }
 
+/** Creates a multi-record EDF fixture for long contiguous reads. */
 function longContinuousFixtureFile(recordCount = 3 * 60 * 60, sampleRate = 200) {
   const headerBytes = 512;
   const header = new Uint8Array(headerBytes).fill(0x20);

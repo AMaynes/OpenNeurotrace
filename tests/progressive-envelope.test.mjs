@@ -14,6 +14,7 @@ import {
 import { buildRawDatEnvelopeWindowOffThread } from "../app/raw-dat-envelope-worker-client.ts";
 import { buildEDFEnvelopeWindowOffThread } from "../app/edf-envelope-worker-client.ts";
 
+/** Builds the progressively accumulated envelope before its next publication. */
 function liveWindow() {
   return {
     data: [Float32Array.from([2, NaN, 7, 10])],

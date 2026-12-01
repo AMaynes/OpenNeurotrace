@@ -46,6 +46,7 @@ function directGabor(input, rate, frequency) {
   return { re, im };
 }
 
+/** Asserts that a wavelet result matches the independent reference to the permitted tolerance. */
 function close(actual, expected, tolerance = 2e-10, message = "numeric match") {
   assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${message}: ${actual} != ${expected}`);
 }

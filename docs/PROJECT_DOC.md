@@ -131,6 +131,8 @@ Raw reads, prepared waveform samples, navigator overviews, and raw-input wavelet
 
 [Complete source-derived models](models/README.md) cover application, UI-state, worker protocol, storage, diagnostics, and optional hosting types. Actual classes are distinguished from interfaces and type aliases. Module-level functions are indexed by owner in [STRUCTURE](../STRUCTURE.md), rather than depicted as invented service classes.
 
+[The workspace coordinator](../app/page.tsx) owns shared session, annotation, import, and view state. [The waveform hook](../app/use-waveform-canvas.ts) measures and paints prepared samples. [The spectrogram hook](../app/use-workspace-spectrogram.ts) plans and cancels raw-source analysis, and [the panel](../app/spectrogram-panel.tsx) handles the raster and its controls. [Recording information](../app/recording-info-panels.tsx) and [Session Map](../app/session-map.tsx) render the state passed to them.
+
 ```mermaid
 classDiagram
   class SignalSource {
@@ -305,7 +307,7 @@ The legacy loaded-window reference helper is still available for MATLAB equation
 
 **Main files:**
 
-- [app/page.tsx](../app/page.tsx) — loading flow, cache limits, panning/zooming, display updates, and spectrogram coordination.
+- [Workspace coordinator](../app/page.tsx) owns import, session and viewport state. [Spectrogram loading](../app/use-workspace-spectrogram.ts) owns analysis request planning and cancellation.
 - [app/eeg-core.ts](../app/eeg-core.ts) — EDF, DAT, and MAT readers plus window and envelope data structures.
 - [app/file-window.ts](../app/file-window.ts) — exact EDF/DAT window reads.
 - [app/edf-envelope.ts](../app/edf-envelope.ts) and [app/raw-dat-envelope.ts](../app/raw-dat-envelope.ts) — zoomed-out min/max summaries.
@@ -360,7 +362,7 @@ Exact loaded-window MATLAB parity remains available in `buildMatlabDisplayWindow
 - The canvas draws one peak-preserving path. Only a real gap or non-finite sample breaks the path; a finite value outside its row stays connected at the boundary rather than becoming dots or detached diagonal segments.
 - Clamped mode contains traces within their inset row boundaries and shows a dark-green-to-orange severity line for excursions beyond those actual boundaries. The threshold follows gain, baseline, and row height in the recording's own units, including raw DAT/MAT counts; one visible span of additional excess reaches maximum intensity. Gaps interrupt the color halo. Overlap mode uses the full waveform area and omits that row-boundary indicator.
 
-**Files:** [app/eeg-core.ts](../app/eeg-core.ts) retains the tested clinical/screen-resampling utilities and raw envelope-pyramid functions; [app/matlab-display-worker.ts](../app/matlab-display-worker.ts) runs default reference preparation in the background, while [app/display-processing-worker.ts](../app/display-processing-worker.ts) handles optional user-filter preparation; [app/waveform-peak-path.ts](../app/waveform-peak-path.ts) retains prepared peak samples for drawing; [app/waveform-geometry.ts](../app/waveform-geometry.ts) owns stable baselines and clipping metadata; [app/page.tsx](../app/page.tsx) coordinates the caches and draws the waveform.
+**Files:** [EEG core](../app/eeg-core.ts) provides resampling and envelope pyramids. The [default reference worker](../app/matlab-display-worker.ts) and [display processing worker](../app/display-processing-worker.ts) prepare samples. [Waveform geometry](../app/waveform-geometry.ts) owns baseline and clipping calculations. [The waveform hook](../app/use-waveform-canvas.ts) paints prepared samples through [the canvas drawing helpers](../app/waveform-canvas-drawing.ts) and [peak path](../app/waveform-peak-path.ts).
 
 ### Numerical contracts
 

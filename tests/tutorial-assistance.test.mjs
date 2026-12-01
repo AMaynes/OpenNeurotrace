@@ -14,6 +14,7 @@ import { MAX_DISPLAY_GAIN, stepDisplayGain } from "../app/display-gain.ts";
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let handler;
+/** Finds a named declaration or expression in the production workspace syntax. */
 function find(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === "assistTutorial") handler = node.initializer.getText(syntax);
   ts.forEachChild(node, find);
@@ -22,6 +23,7 @@ find(syntax);
 assert.ok(handler);
 const compiled = ts.transpileModule(`const assistTutorial = ${handler};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
+/** Supplies the workstation state used by tutorial assist commands. */
 function fixture(overrides = {}) {
   const changes = [];
   const click = [];

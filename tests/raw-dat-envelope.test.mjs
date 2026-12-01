@@ -18,6 +18,7 @@ import { RawDatSource } from "../app/eeg-core.ts";
 import { sha256Blob } from "../app/source-integrity.ts";
 import { envelopeOverviewTransferList } from "../app/progressive-envelope.ts";
 
+/** Encodes synthetic signed samples in the DAT fixture format. */
 function rawDatBlob(frames) {
   const channelCount = frames[0]?.length ?? 0;
   const bytes = new Uint8Array(frames.length * channelCount * 2);
@@ -28,6 +29,7 @@ function rawDatBlob(frames) {
   return new Blob([bytes]);
 }
 
+/** Constructs an envelope request for the DAT fixture. */
 function requestFor(blob, overrides = {}) {
   return {
     blob,

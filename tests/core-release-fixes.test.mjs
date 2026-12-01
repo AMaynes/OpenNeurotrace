@@ -39,6 +39,7 @@ test("removes redundant EEG prefixes from displayed channel labels", () => {
   assert.equal(formatDisplayChannelLabel("SEEG LA1"), "SEEG LA1");
 });
 
+/** Converts fixed-width EDF field text into Latin-1 bytes. */
 function latin1Bytes(text, width) {
   const output = new Uint8Array(width).fill(0x20);
   for (let index = 0; index < Math.min(width, text.length); index += 1) {
@@ -47,11 +48,13 @@ function latin1Bytes(text, width) {
   return output;
 }
 
+/** Writes a space-padded field at its EDF header offset. */
 function writeFixed(target, offset, text, width) {
   target.set(latin1Bytes(String(text), width), offset);
   return offset + width;
 }
 
+/** Builds EDF header and sample bytes for the parser edge cases. */
 function makeEDF({ reserved = "EDF+C", signals, recordCount = 1, recordDurationSec = 1 }) {
   const signalCount = signals.length;
   const headerBytes = 256 + signalCount * 256;

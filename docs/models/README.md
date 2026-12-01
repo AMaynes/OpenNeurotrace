@@ -6,11 +6,11 @@ Graphs show declared type dependencies, not inferred object ownership. Exact dec
 
 | Subsystem | Declarations |
 | --- | --- |
-| [diagnostics](diagnostics.md) | 36 |
+| [diagnostics](diagnostics.md) | 37 |
 | [directory](directory.md) | 21 |
-| [display](display.md) | 84 |
+| [display](display.md) | 88 |
 | [hosting](hosting.md) | 5 |
 | [recording](recording.md) | 92 |
-| [review](review.md) | 29 |
-| [spectral](spectral.md) | 19 |
-| [workspace](workspace.md) | 70 |
+| [review](review.md) | 38 |
+| [spectral](spectral.md) | 24 |
+| [workspace](workspace.md) | 54 |

@@ -17,6 +17,7 @@ import {
 // Transcribed from savedT.VariableNames in the supplied MATLAB viewer, not the exporter.
 const header = "mat_path,data_dir,dat_file,event_label,event_time_original_sec,onset_offset_sec,onset_time_adjusted_sec,offset_offset_sec,offset_time_adjusted_sec,sampling_rate,n_channels,bad_channels,review_timestamp,accepted";
 const reviewedAt = new Date(2026, 9, 30, 9, 4, 5).toISOString();
+/** Creates MATLAB annotation export input with explicit overrides. */
 function input() {
   return {
     meta: { name: "session.dat", sampleRates: Array(128).fill(1000), channelLabels: Array.from({ length: 128 }, (_, n) => `A${n + 1}`) },
@@ -136,11 +137,13 @@ test("directory rows survive closing a session, update on revision and remain is
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const functions = new Map();
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
   ts.forEachChild(node, visit);
 }
 visit(ast);
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(code, expression, env) {
   const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return new Function(...Object.keys(env), `${js}\nreturn ${expression};`)(...Object.values(env));

@@ -1,6 +1,6 @@
 /*
 Purpose: Executes production panel request and raster helpers, without a browser/GPU.
-File Dependencies: app/matlab-spectrogram.ts, app/page.tsx.
+File Dependencies: app/matlab-spectrogram.ts, app/page.tsx, app/spectrogram-panel.tsx.
 */
 
 
@@ -10,7 +10,7 @@ import test from "node:test";
 import ts from "typescript";
 import { computeMatlabSpectrogram } from "../app/matlab-spectrogram.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const functions = new Map(ast.statements.filter(ts.isFunctionDeclaration).map((node) => [node.name.text, node]));
 const transpile = (source) => ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
@@ -27,6 +27,7 @@ const panel = functions.get("SpectrogramPanel");
 const rgba = (pixels, index) => [...pixels.slice(index * 4, index * 4 + 4)];
 const mappedColor = (z, limit) => [...jet(Math.round(clamp((z + limit) / (2 * limit), 0, 1) * 255) / 255), 255];
 
+/** Creates spectrogram bins and intensities with known coordinates. */
 function spectrum(overrides = {}) {
   return { width: 5, height: 4, dataStart: 10, sampleRate: 1000,
     times: Float64Array.from([0, 1, 2, 3, 4]),
@@ -138,10 +139,11 @@ test("overview coverage labels include cell edges, not just their center timesta
   assert.equal(analysisRange(spectrum({ width: 3, dataStart: 100, times: Float64Array.of(0, .5, 1) })), "100.000–101.000");
 });
 
-test("production UI uses symmetric current-result color limits and a cached image, without retired processing controls", () => {
+test("production UI uses symmetric current-result color limits and a cached image, without retired processing controls", async () => {
+  const workspace = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const source = panel.getText(ast);
   assert.match(source, /spectrum\.colorLimit \* Math\.exp\(colorLimitShift\)/);
-  assert.match(page, /spectrogramState\.requestKey === spectrogramInputPlan\.requestKey/);
+  assert.match(workspace, /spectrogramState\.requestKey === spectrogramInputPlan\.requestKey/);
   assert.match(source, /createImageData\(imageWidth, imageHeight\)/);
   assert.match(source, /putImageData\(image, 0, 0\)/);
   assert.match(source, /ctx\.drawImage\(raster\.canvas/);

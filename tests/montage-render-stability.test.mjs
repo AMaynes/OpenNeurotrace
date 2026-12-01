@@ -1,6 +1,6 @@
 /*
 Purpose: Checks montage render stability behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/channel-layout.ts, app/eeg-core.ts, app/page.tsx, app/trace-centering.ts.
+File Dependencies: app/channel-layout.ts, app/eeg-core.ts, app/trace-centering.ts, app/use-waveform-canvas.ts.
 */
 
 
@@ -14,9 +14,10 @@ import { centerDisplayWindow } from "../app/trace-centering.ts";
 
 // Execute the real canvas layout effect. Capture the signal geometry passed to
 // its renderer so scrolling can only translate rows, never recenter/reprocess.
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let paintEffect;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useLayoutEffect"
     && node.arguments[0]?.getText(syntax).includes("waveDrawRef.current = draw")) paintEffect = node.arguments[0];
@@ -28,6 +29,7 @@ const effectCode = ts.transpileModule(`const paint = ${paintEffect.getText(synta
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText + "\nreturn paint();";
 
+/** Builds a prepared display for the requested channel reference. */
 function fixture(mode = "referential", source, labels = ["LA1", "LA2", "LA3", "RA1", "RA2", "RA3"]) {
   source ??= labels.map((_, index) => Float64Array.from({ length: 300 }, (_, sample) =>
     500 * (index + 1) + 20 * Math.sin(sample * (index + 1) * .1)));
@@ -37,6 +39,7 @@ function fixture(mode = "referential", source, labels = ["LA1", "LA2", "LA3", "R
     viewStart: 0, viewDuration: 3, flatlineRegions: [], settingsKey: mode });
 }
 
+/** Executes the production waveform effect with a canvas context that records drawing operations. */
 function harness(display = fixture(), overrides = {}) {
   const traces = [], ribbons = [], presentations = [], highlights = [];
   let clears = 0, finishes = 0;

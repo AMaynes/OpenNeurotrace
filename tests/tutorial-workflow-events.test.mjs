@@ -16,10 +16,12 @@ const source = await readFile(new URL('../app/directory-review-controls.tsx', im
 const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const require = createRequire(import.meta.url);
 const tick = () => new Promise(resolve => setImmediate(resolve));
+/** Searches the supplied code for all matching tutorial notifications. */
 function all(tree) {
   if (Array.isArray(tree)) return tree.flatMap(all);
   return !tree || typeof tree !== 'object' ? [] : [tree, ...all(tree.props?.children)];
 }
+/** Captures notifications emitted by the production workflow handlers. */
 function fixture(files = []) {
   const hooks = [], effects = [], actions = [], opened = [];
   let index = 0, pendingEffects = [];

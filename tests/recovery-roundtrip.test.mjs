@@ -1,6 +1,6 @@
 /*
 Purpose: Real autosave payloads must pass the real recovery parser after a reload.
-File Dependencies: app/page.tsx, app/recording-labels.ts.
+File Dependencies: app/page.tsx, app/recording-labels.ts, app/workspace-annotations.ts, app/workspace-display.ts, app/workspace-readout.ts.
 */
 
 
@@ -10,10 +10,16 @@ import test from "node:test";
 import ts from "typescript";
 import { edfRecordingLabels, mergeRecordingLabels, recordingLabelAnnotations, validRecordingLabel } from "../app/recording-labels.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-annotations.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-readout.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-display.ts", import.meta.url), "utf8")
+].join("\n");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map();
 const writers = [];
+/** Indexes production syntax nodes used by the harness. */
 function collect(node) {
   if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
     declarations.set(node.name.text, node);
@@ -24,6 +30,7 @@ function collect(node) {
 }
 collect(syntax);
 assert.equal(writers.length, 2, "both session snapshot and debounced autosave paths are covered");
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(code, result, env = {}) {
   const javascript = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -34,9 +41,10 @@ const helpers = ["clamp", "annotationGeometry", "normalizeAnnotationGeometry", "
   "migrateCandidateList", "hasValidRecoveryBounds", "parseRecoveryProject", "matlabExportIdentityFromInterpretation"];
 const api = evaluate([
   ...["LABELS", "LABEL_BY_ID"].map((name) => `const ${declarations.get(name).getText(syntax)};`),
-  ...helpers.map((name) => declarations.get(name).getText(syntax)),
+  ...helpers.map((name) => declarations.get(name).getText(syntax).replace(/^export /, "")),
 ].join("\n"), "({ parseRecoveryProject, matlabExportIdentityFromInterpretation })", { validRecordingLabel });
 
+/** Constructs a recoverable workspace with supplied source interpretation. */
 function review(sourceInterpretation = null) {
   return {
     annotations: [{ id: "annotation-1", labelId: "ictal", start: 1, end: 3, geometry: "interval",
@@ -47,6 +55,7 @@ function review(sourceInterpretation = null) {
     cursorAmplitude: NaN,
   };
 }
+/** Executes a production recovery writer against the supplied workspace state. */
 function save(writer, state) {
   const expression = writer.getText(syntax);
   const setup = expression.includes("reviewData") ? `const ${declarations.get("reviewData").getText(syntax)};` : "";

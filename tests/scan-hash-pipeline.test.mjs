@@ -15,6 +15,7 @@ import { executeEDFEnvelopeBuild } from "../app/edf-envelope-integrity.ts";
 
 const threshold = 32 * 1024 * 1024;
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+/** Runs a hash-pipeline check with an isolated worker implementation. */
 async function withWorker(WorkerType, run) {
   const previous = globalThis.Worker;
   const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");

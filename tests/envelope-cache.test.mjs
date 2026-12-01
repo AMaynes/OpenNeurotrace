@@ -15,6 +15,7 @@ import {
 } from "../app/envelope-cache.ts";
 import { buildRawDatEnvelopeWindow } from "../app/raw-dat-envelope.ts";
 
+/** Builds a signal-envelope fixture with a known grid and sample values. */
 function envelope(startSec, count, step = 1) {
   const values = Float32Array.from({ length: count }, (_, index) => startSec + index * step);
   return {
@@ -34,6 +35,7 @@ function envelope(startSec, count, step = 1) {
   };
 }
 
+/** Plans an envelope extension for the fixture cache and requested bounds. */
 function extension(base, overrides = {}) {
   return planEnvelopeExtension({
     base,

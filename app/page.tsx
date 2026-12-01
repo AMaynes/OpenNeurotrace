@@ -1,24 +1,25 @@
 /*
-Purpose: Owns the interactive NeuroTrace workstation and coordinates recording review, annotation, local recovery, session navigation, and export.
+Purpose: Coordinates recording review, annotation, local recovery, session navigation, and export.
 File Dependencies: app/background-recording-overview.ts, app/bids-companions.ts, app/bipolar-montage.ts,
   app/channel-layout.ts, app/cursor-readout.ts, app/directory-event-client.ts, app/directory-event-index.ts,
   app/directory-import-filters.tsx, app/directory-import.ts, app/directory-review-resume.ts,
   app/directory-sessions.tsx, app/directory-tab-layout.ts, app/display-gain.ts, app/display-overlap.ts,
   app/display-processing-worker-client.ts, app/edf-envelope-worker-client.ts, app/edf-envelope.ts,
   app/eeg-core.ts, app/envelope-cache.ts, app/event-keywords.ts, app/file-window-worker-client.ts,
-  app/full-window-spectrogram-client.ts, app/import-selection.ts, app/label-library.tsx,
-  app/label-visibility.ts, app/legacy-browser-recovery.ts, app/local-recording-identity.ts, app/mat-import.ts,
-  app/matlab-annotations-csv.ts, app/matlab-display-tiles.ts, app/matlab-display-window.ts,
-  app/matlab-file-reader.ts, app/matlab-spectrogram-input.ts, app/matlab-spectrogram.ts,
-  app/neurotrace-project.ts, app/overview-display-policy.ts, app/performance-diagnostics.ts, app/playback.ts,
-  app/queue-label-dictionary.tsx, app/raw-dat-envelope-worker-client.ts, app/raw-dat-mapping.ts,
-  app/recording-display-window.ts, app/recording-info.ts, app/recording-labels-csv.ts,
-  app/recording-labels.ts, app/recording-overview.ts, app/recording-timestamp.ts,
-  app/resource-usage-panel.tsx, app/review-workspace.ts, app/session-overview.ts, app/session-tab-title.tsx,
-  app/shortcut-settings.tsx, app/shortcuts.ts, app/time-grid.ts, app/timeline-density.ts,
-  app/trace-centering.ts, app/tutorial-center.tsx, app/tutorial-events.ts, app/tutorial-progress.ts,
-  app/tutorials.ts, app/waveform-geometry.ts, app/waveform-peak-path.ts, app/waveform-viewport.ts,
-  app/window-amount.ts, app/workspace-layout.ts, app/workspace-navigation.tsx, app/zoom-history.ts.
+  app/import-selection.ts, app/label-library.tsx, app/label-visibility.ts, app/legacy-browser-recovery.ts,
+  app/local-recording-identity.ts, app/mat-import.ts, app/matlab-annotations-csv.ts, app/matlab-display-tiles.ts,
+  app/matlab-display-window.ts, app/matlab-file-reader.ts, app/matlab-spectrogram.ts, app/neurotrace-project.ts,
+  app/overview-display-policy.ts, app/playback.ts, app/queue-label-dictionary.tsx,
+  app/raw-dat-envelope-worker-client.ts, app/raw-dat-mapping.ts, app/recording-display-window.ts,
+  app/recording-info-panels.tsx, app/recording-info.ts, app/recording-labels-csv.ts, app/recording-labels.ts,
+  app/recording-overview.ts, app/recording-timestamp.ts, app/resource-usage-panel.tsx, app/review-workspace.ts,
+  app/session-map.tsx, app/session-overview.ts, app/session-tab-title.tsx, app/shortcut-settings.tsx,
+  app/shortcuts.ts, app/spectrogram-panel.tsx, app/timeline-density.ts, app/trace-centering.ts,
+  app/tutorial-center.tsx, app/tutorial-events.ts, app/tutorial-progress.ts, app/tutorials.ts,
+  app/use-waveform-canvas.ts, app/use-workspace-spectrogram.ts,
+  app/waveform-geometry.ts, app/waveform-viewport.ts, app/window-amount.ts, app/workspace-annotations.ts,
+  app/workspace-display.ts, app/workspace-layout.ts, app/workspace-navigation.tsx, app/workspace-performance.ts,
+  app/workspace-readout.ts, app/workspace-source-read.ts, app/zoom-history.ts.
 */
 
 
@@ -35,10 +36,8 @@ import {
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import { ResourceUsagePanel, type ResourceCacheUsage } from "./resource-usage-panel";
-import { formatSessionStart, formatByteCount, sourceReadProfile } from "./recording-info";
-
+import { formatByteCount, sourceReadProfile } from "./recording-info";
 import {
   DemoSource,
   EDFSource,
@@ -50,7 +49,6 @@ import {
   detectRawSynchronizedFlatlines,
   formatClock,
   formatDisplayChannelLabel,
-  LEGACY_RAW_COUNTS_PER_ROW,
   makeId,
   mergeNearbyFlatlineRegions,
   orderAnatomicalChannelIndices,
@@ -65,8 +63,6 @@ import {
   type RecordingMeta,
   type SignalErrorCode,
   type SignalSource,
-  type SignalSamples,
-  type WindowData,
 } from "./eeg-core";
 import { processDisplaySignalsOffThread } from "./display-processing-worker-client";
 import { describeRawDatLayout, parseRawDatChannelNames } from "./raw-dat-mapping";
@@ -93,23 +89,16 @@ import {
 import { buildEDFEnvelopeWindowOffThread } from "./edf-envelope-worker-client";
 import type { EDFEnvelopeProgress } from "./edf-envelope";
 import { buildRawDatEnvelopeWindowOffThread } from "./raw-dat-envelope-worker-client";
-import { computeFullWindowSpectrogramOffThread } from "./full-window-spectrogram-client";
 import type { MatlabSpectrogramResult } from "./matlab-spectrogram";
-import { matlabSpectrogramInputPlan } from "./matlab-spectrogram-input";
 import { buildMatlabDisplayWindow, type MatlabDisplayWindow } from "./matlab-display-window";
 import { createMatlabDisplayTileCache, MATLAB_TILE_CACHE_BYTES } from "./matlab-display-tiles";
-import { createMatlabFileReader, type MatlabFileReader } from "./matlab-file-reader";
-import {
-  PerformanceDiagnosticsCollector,
-} from "./performance-diagnostics";
+import { createMatlabFileReader } from "./matlab-file-reader";
 import { localRecordingIdentity } from "./local-recording-identity";
 import { buildBackgroundRecordingOverview } from "./background-recording-overview";
 import { listOlderBrowserReviews, type BrowserReviewEntry } from "./legacy-browser-recovery";
-import { formatTimeGridClock, measuredTimeGridInterval } from "./time-grid";
 import { parseRecordingTimestamp } from "./recording-timestamp";
 import { editWindowAmount, formatWindowAmount, parseWindowAmount, windowAmountPresentation, WINDOW_TIME_UNITS, WINDOW_UNIT_LABELS, WINDOW_UNIT_SECONDS, type WindowTimeUnit } from "./window-amount";
 import { nextPlaybackStep, playbackWindowReady } from "./playback";
-import { visitWaveformPeakSamples } from "./waveform-peak-path";
 import { normalizeChannelGroupGap, normalizeChannelFitRestore, buildChannelRowLayout, channelNameGroup, channelPlotGeometry, channelRowFromFraction, matlabDisplayGroup, channelGroupOrder, orderGroupedDisplayRows, remapDisplayFocus, type ChannelLayoutView } from "./channel-layout";
 import { mergeAdjacentEnvelopeWindows, planAlignedEnvelopeRequest, planEnvelopeExtension } from "./envelope-cache";
 import {
@@ -135,14 +124,7 @@ import { centerDisplayWindow } from "./trace-centering";
 import { createRecordingDisplayCache } from "./recording-display-window";
 import { retainDisplayOverlap } from "./display-overlap";
 import { clusterTimelineDensity } from "./timeline-density";
-import {
-  clippingExcessIntensity,
-  clippingSeverityColor,
-  envelopeWindowMatchesViewport,
-  gaussianClippingHaloIntensity,
-  traceClippingRange,
-  waveformOverviewColumnBudget,
-} from "./waveform-geometry";
+import { waveformOverviewColumnBudget } from "./waveform-geometry";
 import {
   panVerticalViewport,
   type NormalizedVerticalViewport,
@@ -155,7 +137,6 @@ import {
   relativeFilePath,
   type BidsCompanionBundle,
   type BidsEventRecord,
-  type UploadedFileRecord,
 } from "./bids-companions";
 import {
   importCustomToolFiles,
@@ -166,30 +147,36 @@ import {
 import { matlabAnnotationRows, MatlabReviewCsvCache, type MatlabAnnotationRow } from "./matlab-annotations-csv";
 import { parseRecordingLabelsCsv, recordingSourcePath, serializeRecordingLabels, type CsvRecording } from "./recording-labels-csv";
 import { LabelLibraryEditor } from "./label-library";
-import { canOpenReviewRecording, emptyLabelLibrary, isReviewWorkspaceFile, listReviewWorkspaces,
-  newReviewWorkspace, normalizeReviewerId, parseLabelLibrary, persistReviewWorkspace, readReviewWorkspace,
-  reconnectReviewWorkspace, reviewFolderKey, reviewWorkspaceFromCsv, reviewWorkspaceNames, type DictionaryLabel, type LabelLibrary,
-  type ReviewWorkspace } from "./review-workspace";
-
-type Reliability = "gold" | "silver" | "bronze" | "gray";
-type Geometry = "point" | "interval" | "window" | "session";
-type TrackId = "context" | "windowed" | "instance";
-type AnnotationStatus = "draft" | "committed" | "suggestion";
-type AnnotationOrigin = "manual" | "imported" | "detector" | "legacy";
+import {
+  canOpenReviewRecording,
+  emptyLabelLibrary,
+  isReviewWorkspaceFile,
+  listReviewWorkspaces,
+  newReviewWorkspace,
+  normalizeReviewerId,
+  parseLabelLibrary,
+  persistReviewWorkspace,
+  readReviewWorkspace,
+  reconnectReviewWorkspace,
+  reviewFolderKey,
+  reviewWorkspaceFromCsv,
+  reviewWorkspaceNames,
+  type LabelLibrary,
+  type ReviewWorkspace,
+} from "./review-workspace";
+import { FileStructurePanel, GeneralInfoPanel, UploadedFilesPanel } from "./recording-info-panels";
+import { SessionMap } from "./session-map";
+import { SpectrogramPanel } from "./spectrogram-panel";
+import { type Annotation, annotationGeometry, annotationLabel, type AnnotationOrigin, type AnnotationStatus, assignAnnotationLanes, type Geometry, LABEL_BY_ID, type LabelDefinition, LABELS, type Reliability, type SnapMode, type TrackId } from "./workspace-annotations";
+import { CHANNEL_RAIL_HEADER_HEIGHT, clamp, type DisplayWindow, type InspectionBox, MAX_INTERACTIVE_TIMELINE_ANNOTATIONS, TIMELINE_DENSITY_BINS_PER_TRACK, type TraceDisplayMode } from "./workspace-display";
+import { performanceDiagnostics } from "./workspace-performance";
+import { formatCursorAmplitude, formatCursorSample, formatRelativeTime, primarySampleRate, sourceRateForDisplayRow } from "./workspace-readout";
+import { isAbortFailure, readMatlabSourceWindow } from "./workspace-source-read";
+import { useWorkspaceSpectrogram, type SpectrogramState } from "./use-workspace-spectrogram";
+import { useWaveformCanvas } from "./use-waveform-canvas";
 type PlacementIntent = "native" | "instance" | "windowed" | "context-instance" | "context-window";
 type AnnotationDragPatch = Pick<Annotation, "start" | "end" | "track" | "geometry">;
 type AnnotationSelectionBox = { left: number; top: number; width: number; height: number };
-type InspectionBox = {
-  dragged: boolean;
-  start: number;
-  end: number;
-  startRow: number;
-  endRow: number;
-  top: number;
-  bottom: number;
-  channelLabels: string[];
-  sourceIndices: number[];
-};
 type WavePointerState = {
   pointerId: number;
   startX: number;
@@ -197,94 +184,6 @@ type WavePointerState = {
   startTime: number;
   startRow: number;
   moved: boolean;
-};
-type LabelDefinition = {
-  id: string;
-  name: string;
-  short: string;
-  color: string;
-  geometry: Geometry;
-  track: TrackId;
-  defaultDuration: number;
-  category: "Context" | "Seizure" | "Rhythmic / periodic" | "Ictal pathology" | "Sleep stage" | "Other";
-  hidden?: boolean;
-  dictionaryLabel?: DictionaryLabel;
-};
-
-type ChannelScope = {
-  displayLabel: string;
-  montage: MontageMode;
-  primarySourceIndex: number;
-  sourceIndices: number[];
-  sourceLabels: string[];
-};
-
-type TraceDisplayMode = "clamped" | "overlap";
-type SnapMode = "none" | "1s" | "100ms" | "sample";
-
-type Annotation = {
-  id: string;
-  labelId: string;
-  start: number;
-  end: number;
-  track: TrackId;
-  geometry: Geometry;
-  channels: number[];
-  confidence: number;
-  reliability: Reliability;
-  origin: AnnotationOrigin;
-  reviewer: string;
-  notes: string;
-  status: AnnotationStatus;
-  candidateId?: string;
-  /** Original recording evidence survives edits, recovery, and exports unchanged. */
-  recordingLabel?: RecordingLabel;
-  sourceLabel?: string;
-  dictionaryLabel?: DictionaryLabel;
-  channelScope?: ChannelScope;
-  /** Plot-axis seconds stay authoritative; this records their source-grid offset. */
-  sourceTimeOffsetSec?: number;
-  /** Preserve the creation grid for later movement, including unscoped mixed-rate labels. */
-  timingSampleRateHz?: number;
-  revisions?: Array<{
-    revision: number;
-    committedAt: string;
-    labelId: string;
-    start: number;
-    end: number;
-    confidence: number;
-    reviewer: string;
-    notes: string;
-    reliability: Reliability;
-    origin: AnnotationOrigin;
-    geometry: Geometry;
-    track: TrackId;
-    channels: number[];
-    channelScope?: ChannelScope;
-    sourceHash: string;
-    sourceContentHash: string;
-    candidateId?: string;
-    displaySnapshot: {
-      montage: MontageMode;
-      filters: DisplayFilterSettings;
-      gain: number;
-      snapMode: SnapMode;
-      timingConvention?: "matlab-window";
-      traceDisplayMode: TraceDisplayMode;
-      selectedSourceChannels: number[];
-    };
-    sourceSnapshot: {
-      format: RecordingMeta["format"];
-      durationSec: number;
-      sampleRates: number[];
-      assumptions: string[];
-      warnings: string[];
-      interpretation?: Record<string, unknown>;
-    };
-  }>;
-  revision: number;
-  createdAt: string;
-  updatedAt: string;
 };
 
 type Candidate = {
@@ -393,48 +292,6 @@ function groupDirectorySessionTabs(tabs: SessionTab[]): SessionTab[] {
   });
 }
 
-type DisplayWindow = {
-  /** Wider prepared data used by continuously scrolling playback. */
-  playbackBuffer?: boolean;
-  /** Processing identity prevents old values appearing under newly selected controls. */
-  settingsKey?: string;
-  data: SignalSamples[];
-  /** Recording references stay fixed during panning, progressive loads, and painting. */
-  traceBaselines: number[];
-  recordingAnchored?: boolean;
-  /** Exact source extrema retained for clipping and dropout metadata. */
-  envelopes: Array<{
-    minima: SignalSamples;
-    maxima: SignalSamples;
-    gaps: Uint8Array;
-    variation?: Float32Array;
-    startSec: number;
-    bucketDurationSec: number;
-  } | null>;
-  labels: string[];
-  sampleRates: number[];
-  sourceSampleRates: number[];
-  sourceStartSampleIndices?: (number | null)[];
-  timingConvention?: "matlab-window";
-  /** Absolute time represented by sample zero for each displayed row. */
-  startSecs: number[];
-  units: string[];
-  sourceIndices: number[][];
-  primarySourceIndices: number[];
-  warnings: string[];
-  viewStart: number;
-  /** Requested duration used to prepare this display, not an inferred sample count. */
-  viewDuration?: number;
-  flatlineRegions: Array<{ startSec: number; endSec: number }>;
-  /** Only present while drawing a progressively indexed recording overview. */
-  indexedThroughSec?: number;
-  /** A coarse preview is usable while the requested finer grid is still loading. */
-  refiningOverview?: boolean;
-  processingThroughSec?: number;
-  /** Absolute start of the unread tail, never represented as a flat signal. */
-  unreadAfterSec?: number;
-};
-
 type RawWindowCache = {
   source: SignalSource;
   channelKey: string;
@@ -513,54 +370,6 @@ type SessionWorkspaceSnapshot = {
   redo: WorkspaceHistorySnapshot[];
 };
 
-const LABELS: LabelDefinition[] = [
-  { id: "dictionary-label", name: "Dictionary label", short: "DICT", color: "#b0b1fb", geometry: "point", track: "instance", defaultDuration: 5, category: "Other", hidden: true },
-  { id: "recording-label", name: "Recording label", short: "SOURCE", color: "#94c5cf", geometry: "point", track: "instance", defaultDuration: 0, category: "Other", hidden: true },
-  { id: "session-context", name: "Entire-session context", short: "SESSION", color: "#8db7f3", geometry: "session", track: "context", defaultDuration: 0, category: "Context" },
-  { id: "laterality", name: "Lateralization / locality", short: "LOCALITY", color: "#b99cf7", geometry: "session", track: "context", defaultDuration: 0, category: "Context" },
-  { id: "note", name: "Other", short: "OTHER", color: "#8db7f3", geometry: "interval", track: "context", defaultDuration: 5, category: "Context" },
-  { id: "medication", name: "Medication", short: "MED", color: "#78d5c8", geometry: "interval", track: "context", defaultDuration: 30, category: "Context" },
-  { id: "ictal", name: "Ictal", short: "ICTAL", color: "#ff6b7b", geometry: "interval", track: "windowed", defaultDuration: 12, category: "Seizure" },
-  { id: "preictal", name: "Pre-ictal", short: "PRE", color: "#f3a85f", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Seizure" },
-  { id: "postictal", name: "Post-ictal", short: "POST", color: "#d887ef", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Seizure" },
-  { id: "gpd", name: "GPDs — generalized periodic discharges", short: "GPD", color: "#f3bb5f", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "lpd", name: "LPDs — lateralized periodic discharges", short: "LPD", color: "#f0a758", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "bipd", name: "BIPDs — bilateral independent periodic discharges", short: "BIPD", color: "#df9163", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "grda", name: "GRDA — generalized rhythmic delta activity", short: "GRDA", color: "#e7c765", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "lrda", name: "LRDA — lateralized rhythmic delta activity", short: "LRDA", color: "#d8b159", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "gsw", name: "GSW — generalized spike-and-wave / sharp-and-wave", short: "GSW", color: "#f6cf6a", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic" },
-  { id: "wake", name: "W — Wake", short: "W", color: "#67d7a2", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "sleep-unspecified", name: "Sleep", short: "SLEEP", color: "#668fc4", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "n1", name: "N1 sleep", short: "N1", color: "#79c7f5", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "n2", name: "N2 sleep", short: "N2", color: "#67aef8", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "n3", name: "N3 sleep", short: "N3", color: "#768eea", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "rem", name: "REM sleep", short: "REM", color: "#9b83ee", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Sleep stage" },
-  { id: "spikes", name: "Spikes", short: "SPIKE", color: "#f6cf6a", geometry: "point", track: "instance", defaultDuration: 0, category: "Ictal pathology" },
-  { id: "slowing", name: "Slowing", short: "SLOW", color: "#e6a45c", geometry: "interval", track: "windowed", defaultDuration: 10, category: "Ictal pathology" },
-  { id: "suppression", name: "Suppression", short: "SUPPR", color: "#d17a70", geometry: "interval", track: "windowed", defaultDuration: 10, category: "Ictal pathology" },
-  { id: "normal", name: "Normal", short: "NORMAL", color: "#69c992", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Other" },
-  { id: "abnormal", name: "Abnormal", short: "ABNORMAL", color: "#e58f62", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Other" },
-  { id: "artifact", name: "Artifact", short: "ARTIFACT", color: "#a9b2b8", geometry: "interval", track: "windowed", defaultDuration: 8, category: "Other" },
-  { id: "uncertain", name: "Unknown", short: "UNKNOWN", color: "#a88cf4", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Other" },
-  { id: "clinical", name: "Clinical Observation", short: "OBS", color: "#ff8e96", geometry: "point", track: "context", defaultDuration: 0, category: "Context" },
-  { id: "rpp-unspecified", name: "RPP / IIC unspecified", short: "RPP?", color: "#b6a05d", geometry: "interval", track: "windowed", defaultDuration: 30, category: "Rhythmic / periodic", hidden: true },
-];
-
-const LABEL_BY_ID = new Map(LABELS.map((label) => [label.id, label]));
-
-/** Display source wording without inventing a clinical classification. */
-function annotationLabel(annotation: Annotation, library?: LabelLibrary): LabelDefinition | undefined {
-  const definition = LABEL_BY_ID.get(annotation.labelId);
-  const dictionary = annotation.dictionaryLabel && (library?.labels.find((entry) => entry.id === annotation.dictionaryLabel?.id) ?? annotation.dictionaryLabel);
-  const original = definition && annotation.labelId === "recording-label" && annotation.recordingLabel
-    ? { ...definition, name: annotation.recordingLabel.label, short: annotation.recordingLabel.label }
-    : definition && annotation.labelId === "dictionary-label" && dictionary
-      ? { ...definition, name: dictionary.name, short: dictionary.code || dictionary.name }
-      : definition;
-  const alias = library?.aliases.find((entry) => entry.key === annotationLabelTypeKey(annotation))?.alias;
-  return alias && original ? { ...original, name: alias, short: alias } : original;
-}
-
 /** Returns source events with usable timing for queue navigation. */
 function timedNavigationEvents(annotations: readonly Annotation[], candidates: readonly Candidate[], duration: number): DirectoryTimedEvent[] {
   const events = candidates.map(({ label, time }) => ({ label, timeSec: time }));
@@ -575,10 +384,6 @@ function timedNavigationEvents(annotations: readonly Annotation[], candidates: r
 function detectedRecordingLabels(source: SignalSource): readonly RecordingLabel[] {
   return source instanceof EDFSource ? edfRecordingLabels(source.events) : source.recordingLabels ?? [];
 }
-const CHANNEL_RAIL_HEADER_HEIGHT = 28;
-const DEFAULT_SPECTROGRAM_HEIGHT = 138;
-const MIN_SPECTROGRAM_HEIGHT = 96;
-const MAX_SPECTROGRAM_HEIGHT = 4096;
 const LEGACY_SEIZURE_EVENT_TERMS = ["sz", "seiz", "tonic", "eeg onset", "ictal"] as const;
 const SUPPORTED_RECORDING_EXTENSIONS = new Set(["edf", "mat", "dat"]);
 const SIGNAL_ERROR_CODES = new Set<SignalErrorCode>([
@@ -604,12 +409,6 @@ const PALETTE_BUTTON_NAMES: Record<string, string> = {
   artifact: "Artifact",
   uncertain: "Unknown",
 };
-
-/** Resolves the stored or default geometry of a review annotation. */
-function annotationGeometry(annotation: Pick<Annotation, "geometry" | "labelId">): Geometry {
-  const geometry = annotation.geometry ?? LABEL_BY_ID.get(annotation.labelId)?.geometry ?? "point";
-  return geometry === "window" ? "interval" : geometry;
-}
 
 /** Reports whether the value is legacy seizure candidate. */
 function isLegacySeizureCandidate(label: string) {
@@ -874,24 +673,6 @@ function annotationOverlapsWindow(annotation: Annotation, start: number, end: nu
   return point
     ? annotation.start >= start && annotation.start < end
     : annotation.start < end && annotation.end > start;
-}
-
-/** Places overlapping annotations into separate timeline lanes. */
-function assignAnnotationLanes(items: Annotation[]) {
-  const laneEnds: number[] = [];
-  const lanes = new Map<string, number>();
-  [...items].sort((a, b) => a.start - b.start || a.end - b.end).forEach((item) => {
-    const effectiveEnd = annotationGeometry(item) === "point" ? item.start + 0.001 : item.end;
-    let lane = laneEnds.findIndex((end) => end <= item.start);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(effectiveEnd);
-    } else {
-      laneEnds[lane] = effectiveEnd;
-    }
-    lanes.set(item.id, lane);
-  });
-  return { lanes, laneCount: Math.max(1, laneEnds.length) };
 }
 
 /** Migrates the annotation list. */
@@ -1199,18 +980,8 @@ const ENVELOPE_CACHE_BUDGET_BYTES = 256 * 1024 * 1024;
 const ENVELOPE_ENTRY_BUDGET_BYTES = ENVELOPE_CACHE_BUDGET_BYTES / 2;
 const SOURCE_READ_AHEAD_BUDGET_BYTES = 96 * 1024 * 1024;
 const INITIAL_PREVIEW_READ_BUDGET_BYTES = 16 * 1024 * 1024;
-// A full-width drag shifts less than one window so trackpad/mouse movement can
-// be precise without breaking the shared waveform/spectrogram time lock.
-const SPECTROGRAM_DRAG_PAN_SCALE = 0.3;
 const TOTAL_SIGNAL_CACHE_BUDGET_BYTES = RAW_WINDOW_CACHE_BUDGET_BYTES * 2 + ENVELOPE_CACHE_BUDGET_BYTES + RECORDING_OVERVIEW_CACHE_BYTES + MATLAB_TILE_CACHE_BYTES + 48 * 1024 * 1024;
 const MIN_WAVEFORM_WIDTH_FOR_ENVELOPE = 64;
-// The waveform is continuously repainted while navigating. A HiDPI backing
-// store made a large desktop pane rasterize up to eight million pixels for
-// every paint, even though EEG detail is already bounded to CSS pixel columns.
-// One backing pixel per CSS pixel keeps trace geometry clinically faithful and
-// prevents dense signals from multiplying antialiasing work by DPR squared.
-const CANVAS_PIXEL_BUDGET = 4_000_000;
-const MAX_WAVEFORM_CANVAS_SCALE = 1;
 const MAX_REUSABLE_ENVELOPE_BUCKETS = 524_288;
 // A full-session index is an overview, not a replacement for exact local
 // windows. Keeping 32 source buckets per nominal display column is ample for
@@ -1229,68 +1000,6 @@ const MIN_TIME_WINDOW_SECONDS = WINDOW_ZOOM_STEP_SECONDS;
 const MIN_RENDERABLE_SAMPLE_COUNT = 8;
 const WHEEL_PAN_SETTLE_MS = 180;
 const FLATLINE_DISPLAY_MERGE_GAP_SECONDS = 2;
-const MAX_INTERACTIVE_TIMELINE_ANNOTATIONS = 400;
-const TIMELINE_DENSITY_BINS_PER_TRACK = 256;
-
-const performanceDiagnostics = new PerformanceDiagnosticsCollector();
-
-/** Exact file reads stay off the UI thread in both MATLAB analysis paths. */
-async function readMatlabSourceWindow(source: SignalSource, startSec: number, durationSec: number,
-  channelIndices: readonly number[] | undefined, options: { signal?: AbortSignal } = {}, reader?: MatlabFileReader): Promise<WindowData> {
-  const read = performanceDiagnostics.beginSourceRead({ label: "MATLAB source window", phase: "Reading source samples" });
-  const decode = performanceDiagnostics.beginDecode({ label: "MATLAB source decoding", phase: "Calibrating samples" });
-  let previousBytes = 0;
-  const workerOptions = { ...options, fallbackToMainThread: false,
-    /** Handles the progress. */
-    onProgress: (progress: { bytesRead: number; totalBytes: number }) => {
-      read.update({ completedBytes: progress.bytesRead, totalBytes: progress.totalBytes,
-        transientAllocatedBytes: Math.max(0, progress.bytesRead - previousBytes) });
-      previousBytes = progress.bytesRead;
-    } };
-  try {
-    if (reader) {
-      let reportedMetrics = false;
-      const windowData = await reader.readWindow(startSec, durationSec, channelIndices, { ...workerOptions,
-        /** Handles the complete. */
-        onComplete: (metrics) => {
-          reportedMetrics = true;
-          read.finish({ completedBytes: metrics.bytesRead, durationMs: metrics.readMs });
-          decode.finish({ completedBytes: metrics.bytesRead, durationMs: metrics.decodeMs });
-        } });
-      if (!reportedMetrics) {
-        read.finish({ completedBytes: 0 });
-        decode.finish({ completedBytes: windowData.data.reduce((sum, data) => sum + data.byteLength, 0) });
-      }
-      return windowData;
-    }
-    const request = { startSec, durationSec, channelIndices };
-    const result = source instanceof EDFSource
-      ? await buildEDFFileWindowOffThread({ ...request, format: "edf", blob: source.sourceBlob, header: source.header }, workerOptions)
-      : source instanceof RawDatSource
-        ? await buildRawDatFileWindowOffThread({ ...request, format: "raw-dat", ...source.envelopeWorkerSource }, workerOptions)
-        : null;
-    const windowData = result?.window ?? await source.getWindow(startSec, durationSec, channelIndices, options);
-    read.finish({ completedBytes: result?.metrics.bytesRead ?? 0, durationMs: result?.metrics.readMs });
-    decode.finish({ completedBytes: windowData.data.reduce((sum, values) => sum + values.byteLength, 0), durationMs: result?.metrics.decodeMs });
-    return windowData;
-  } catch (error) {
-    const finish = isAbortFailure(error) ? "cancel" : "fail";
-    read[finish](); decode[finish]();
-    throw error;
-  }
-}
-
-/** Bounds a value to the inclusive minimum and maximum. */
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
-}
-
-/** Reports whether the value is abort failure. */
-function isAbortFailure(error: unknown) {
-  return error instanceof DOMException
-    ? error.name === "AbortError"
-    : error instanceof Error && error.name === "AbortError";
-}
 
 /** Bounds overview refinement by the shared envelope memory budget. */
 function reusableEnvelopeBucketCount(
@@ -1350,151 +1059,6 @@ function makeEnvelopeCacheEntry(
   };
 }
 
-const TRACE_ROW_EDGE_INSET_PX = 4;
-
-/** Bounds a plotted sample to its channel row when clamping is enabled. */
-function confineTraceYValueToRow(y: number, rowTop: number, rowHeight: number) {
-  const rowBottom = rowTop + rowHeight;
-  // A stroke centered exactly on the clip boundary loses half its width and
-  // can look broken during high-amplitude montage excursions. Keep the trace
-  // inside the row with a small gap from the neighboring channel and its
-  // clipping ribbon, while preserving the separate overflow indication.
-  const edgeInset = Math.min(TRACE_ROW_EDGE_INSET_PX, rowHeight / 2);
-  const visibleTop = rowTop + edgeInset;
-  const visibleBottom = rowBottom - edgeInset;
-  if (Number.isFinite(y)) return Math.min(visibleBottom, Math.max(visibleTop, y));
-  if (y === Number.NEGATIVE_INFINITY) return visibleTop;
-  if (y === Number.POSITIVE_INFINITY) return visibleBottom;
-  return (rowTop + rowBottom) / 2;
-}
-
-/** Reports whether a plotted sample extends outside its channel row. */
-function traceYOverflowsRow(y: number, rowTop: number, rowHeight: number) {
-  // Warn whenever the actual inset clamp alters a sample, not only after it
-  // crosses the outer row boundary. Samples exactly on the clamp remain valid.
-  return !Number.isFinite(y) || y !== confineTraceYValueToRow(y, rowTop, rowHeight);
-}
-
-/** Emits a continuous waveform path while preserving finite runs, peaks, and clipping rules. */
-function drawContinuousTrace(
-  context: CanvasRenderingContext2D,
-  values: ArrayLike<number>,
-  startSec: number,
-  sampleDurationSec: number,
-  sampleTimeOffset: number,
-  displayStart: number,
-  timebase: number,
-  width: number,
-  center: number,
-  rowTop: number,
-  rowHeight: number,
-  baseline: number,
-  scale: number,
-  confineToRow: boolean,
-  plotTop: number,
-  plotHeight: number,
-  gaps?: ArrayLike<number>,
-  extrema?: { minima: ArrayLike<number>; maxima: ArrayLike<number> },
-) {
-  let overflow = false;
-  let connected = false;
-  context.beginPath();
-  /** Projects a finite waveform point and preserves gaps and clipping state. */
-  const emit = (index: number, value: number, beginsRun: boolean) => {
-    if (beginsRun) connected = false;
-    if (!Number.isFinite(value) || gaps?.[index]) {
-      connected = false;
-      return;
-    }
-    const sampleTime = startSec + (index + sampleTimeOffset) * sampleDurationSec;
-    const x = ((sampleTime - displayStart) / timebase) * width;
-    const rawY = center - (value - baseline) * scale;
-    const y = confineToRow
-      ? confineTraceYValueToRow(rawY, rowTop, rowHeight)
-      : confineTraceYValueToRow(rawY, plotTop, plotHeight);
-    if (confineToRow && traceYOverflowsRow(rawY, rowTop, rowHeight)) {
-      overflow = true;
-    }
-    if (connected) context.lineTo(x, y);
-    else context.moveTo(x, y);
-    connected = true;
-  };
-  const first = Math.max(0, Math.floor((displayStart - startSec) / sampleDurationSec - sampleTimeOffset) - 1);
-  const end = Math.min(values.length, Math.ceil((displayStart + timebase - startSec) / sampleDurationSec - sampleTimeOffset) + 2);
-  if (extrema) {
-    // Overview buckets encode ranges, not exact within-bucket peak times.
-    // Draw both original extrema at the fixed bucket center, never its mean.
-    for (let index = first; index < end; index += 1) {
-      emit(index, extrema.minima[index], false);
-      emit(index, extrema.maxima[index], false);
-    }
-  } else {
-    visitWaveformPeakSamples(values, first, end,
-      (index) => ((startSec + (index + sampleTimeOffset) * sampleDurationSec - displayStart) / timebase) * width,
-      emit);
-  }
-  context.stroke();
-  return overflow;
-}
-
-/** Draws clipping indicators from sample excursions beyond each channel row. */
-function drawSampleClippingRibbon(
-  context: CanvasRenderingContext2D,
-  minima: ArrayLike<number>,
-  maxima: ArrayLike<number>,
-  gaps: ArrayLike<number> | undefined,
-  startSec: number,
-  bucketDurationSec: number,
-  displayStart: number,
-  timebase: number,
-  width: number,
-  rowTop: number,
-  rowHeight: number,
-  baseline: number,
-  pixelsPerUnit: number,
-) {
-  if (rowHeight < 4 || !minima.length || maxima.length !== minima.length) return;
-  const range = traceClippingRange(rowHeight, baseline, pixelsPerUnit, TRACE_ROW_EDGE_INSET_PX);
-  if (!range) return;
-  const haloColorScale = .3;
-  const ribbonTop = rowTop + rowHeight - Math.min(3, rowHeight * .08);
-  for (let index = 0; index < minima.length; index += 1) {
-    if (gaps?.[index] || !Number.isFinite(minima[index]) || !Number.isFinite(maxima[index])) continue;
-    const haloIntensity = gaussianClippingHaloIntensity(
-      minima,
-      maxima,
-      gaps,
-      index,
-      range.minimum,
-      range.maximum,
-      range.fullIntensityExcess,
-    );
-    if (haloIntensity < .005) continue;
-    const left = ((startSec + index * bucketDurationSec - displayStart) / timebase) * width;
-    const right = ((startSec + (index + 1) * bucketDurationSec - displayStart) / timebase) * width;
-    const bucketWidth = Math.max(1, right - left);
-    context.fillStyle = clippingSeverityColor(haloIntensity * haloColorScale);
-    context.fillRect(left, ribbonTop, bucketWidth, rowTop + rowHeight - ribbonTop);
-
-    const localIntensity = clippingExcessIntensity(
-      minima[index],
-      maxima[index],
-      range.minimum,
-      range.maximum,
-      range.fullIntensityExcess,
-    );
-    if (localIntensity < .005) continue;
-    const peakWidth = Math.min(bucketWidth, Math.max(1, bucketWidth * .3));
-    context.fillStyle = clippingSeverityColor(localIntensity);
-    context.fillRect(
-      left + (bucketWidth - peakWidth) / 2,
-      ribbonTop,
-      peakWidth,
-      rowTop + rowHeight - ribbonTop,
-    );
-  }
-}
-
 /** Calculates the expected byte length of the declared EDF record data. */
 function expectedEDFRecordBytes(source: EDFSource, startSec: number, durationSec: number) {
   const firstRecord = Math.floor(startSec / source.header.dataRecordDurationSec);
@@ -1520,38 +1084,6 @@ function snapTime(value: number, mode: SnapMode, sampleRate: number, bypass = fa
 /** Returns the one-based MATLAB window origin or the recording origin for sample snapping. */
 function sampleSnapOrigin(display: DisplayWindow, sampleRate: number) {
   return display.timingConvention === "matlab-window" ? display.viewStart + 1 / sampleRate : 0;
-}
-
-
-
-/** Formats the amplitude. */
-function formatAmplitude(value: number, unit = "µV") {
-  if (!Number.isFinite(value)) return `— ${unit}`;
-  const abs = Math.abs(value);
-  if (unit === "µV" && abs >= 1000) return `${(value / 1000).toFixed(2)} mV`;
-  const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)} ${unit || "a.u."}`;
-}
-
-/** Formats the cursor amplitude. */
-function formatCursorAmplitude(readout: CursorReadout) {
-  if (readout.kind === "range") return `Range ${formatAmplitude(readout.minimum, readout.unit)} – ${formatAmplitude(readout.maximum, readout.unit)}`;
-  return readout.kind === "sample" ? formatAmplitude(readout.value, readout.unit) : "—";
-}
-
-/** Formats the cursor sample. */
-function formatCursorSample(readout: CursorReadout) {
-  if (readout.kind === "range") return `Overview ${formatClock(readout.startSec, true)}–${formatClock(readout.endSec, true)} · zoom in for samples`;
-  if (readout.kind === "unavailable") return "Sample unavailable";
-  const hasSourceTime = readout.sourceSampleIndex !== null && readout.sourceTimeSec !== null;
-  return `${hasSourceTime ? "source sample" : "display sample"} ${(hasSourceTime ? readout.sourceSampleIndex! : readout.displaySampleIndex).toLocaleString()} · ${formatClock(hasSourceTime ? readout.sourceTimeSec! : readout.sampleTimeSec, true)}`;
-}
-
-/** Formats the relative time. */
-function formatRelativeTime(value: number) {
-  if (!Number.isFinite(value)) return "—";
-  if (Math.abs(value) < .0005) return "0.000 s";
-  return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(3)} s`;
 }
 
 /** Normalizes the channel list. */
@@ -1616,24 +1148,6 @@ function applyMatlabExportIdentity(
     data_dir_hint: identity.dataDirectory || null,
     dat_file_base: identity.datFile || null,
   };
-}
-
-/** Limits canvas pixel scaling to the configured backing-store budget. */
-function boundedCanvasScale(width: number, height: number, requestedScale: number) {
-  const safeArea = Math.max(1, width * height);
-  return Math.min(
-    Math.max(0.1, requestedScale),
-    MAX_WAVEFORM_CANVAS_SCALE,
-    Math.sqrt(CANVAS_PIXEL_BUDGET / safeArea),
-  );
-}
-
-/** Resolves the original source rate for a derived display row. */
-function sourceRateForDisplayRow(display: DisplayWindow, meta: RecordingMeta, row: number) {
-  return display.sourceSampleRates[row]
-    ?? meta.sampleRates[display.primarySourceIndices[row]]
-    ?? display.sampleRates[row]
-    ?? primarySampleRate(meta);
 }
 
 /** Resolves the source rate used for annotation sample snapping. */
@@ -1704,21 +1218,6 @@ function blankSessionSnapshot(source: SignalSource, id: string): SessionWorkspac
     undo: [],
     redo: [],
   };
-}
-
-/** Returns the recording’s first sample rate or the existing fallback. */
-function primarySampleRate(meta: RecordingMeta) {
-  return meta.sampleRates[0] ?? 1;
-}
-
-/** Returns the source patient label or the local-session fallback. */
-function patientLabel(meta: RecordingMeta) {
-  return meta.patientId || "Local session";
-}
-
-/** Returns the recording identifier or its internal identity fallback. */
-function recordingLabel(meta: RecordingMeta) {
-  return meta.recordingId || meta.id;
 }
 
 /** Records read and decode measurements around an import operation without swallowing errors. */
@@ -1909,12 +1408,7 @@ export default function Home() {
   const display = useMemo(() => anatomicalGroups ? orderGroupedDisplayRows(preparedDisplay, channelGroupingMode) : preparedDisplay,
     [anatomicalGroups, channelGroupingMode, preparedDisplay]);
   const spectrogramResultsRef = useRef(new Map<string, MatlabSpectrogramResult>());
-  const [spectrogramState, setSpectrogramState] = useState<{
-    requestKey: string;
-    result: MatlabSpectrogramResult | null;
-    progress: number;
-    error: string;
-  } | null>(null);
+  const [spectrogramState, setSpectrogramState] = useState<SpectrogramState | null>(null);
   const [waveformWidth, setWaveformWidth] = useState(1);
   const [channelViewportHeight, setChannelViewportHeight] = useState(245);
   const [playing, setPlaying] = useState(false);
@@ -1953,9 +1447,11 @@ export default function Home() {
   const [activeTool, setActiveTool] = useState<"cursor" | "seizure">("cursor");
   const [markOnset, setMarkOnset] = useState<number | null>(null);
   const [snapMode, setSnapMode] = useState<SnapMode>("none");
+  // Synchronizes the cursor and playback flag for navigation callbacks before paint.
   useLayoutEffect(() => {
     playbackStateRef.current = { timeSec: cursorTime, playing };
   }, [cursorTime, playing]);
+  // Makes the prepared display available to the next playback tick.
   useLayoutEffect(() => { playbackDisplayRef.current = display; }, [display]);
   const [spectrogramOpen, setSpectrogramOpen] = useState(false);
   const [spectrogramToolsHost, setSpectrogramToolsHost] = useState<HTMLDivElement | null>(null);
@@ -1965,9 +1461,11 @@ export default function Home() {
   const channelGapResizeRef = useRef<{ startY: number; startGap: number } | null>(null);
   const [spectrogramFrequencyRange, setSpectrogramFrequencyRange] = useState<SpectrogramFrequencyRange>({ min: 0, max: 150 });
   const zoomViewRef = useRef<ZoomView>({ viewStart, timebase, gain, verticalViewport: waveformVerticalViewport, expandedChannels, channelGroupGap, channelFitRestore, anatomicalGroups, channelScrollTop: 0, frequencyRange: spectrogramFrequencyRange });
+  // Records the current time, gain, and vertical view for zoom history.
   useLayoutEffect(() => {
     zoomViewRef.current = { viewStart, timebase, gain, verticalViewport: waveformVerticalViewport, expandedChannels, channelGroupGap, channelFitRestore, anatomicalGroups, channelScrollTop: channelScrollOffsetRef.current, frequencyRange: spectrogramFrequencyRange };
   }, [viewStart, timebase, gain, waveformVerticalViewport, expandedChannels, channelGroupGap, channelFitRestore, anatomicalGroups, spectrogramFrequencyRange]);
+  // Restores saved vertical scroll after the requested waveform rows have mounted.
   useLayoutEffect(() => {
     const scrollTop = pendingZoomScrollRef.current;
     if (scrollTop === null || !waveformScrollRef.current) return;
@@ -2057,9 +1555,11 @@ export default function Home() {
     controller.abort();
     setDirectoryEventProgress(null);
   }, []);
+  // Cancels the current directory event lookup when the recording or session changes.
   useEffect(() => cancelDirectoryEventSearch, [activeSessionId, cancelDirectoryEventSearch, sessionKey]);
   const directoryHeaders = useMemo(() => directoryTabHeaders(sessionTabs, directoryCatalogs), [sessionTabs, directoryCatalogs]);
   const activeReviewIdentity = directoryCatalogs.find((catalog) => catalog.id === sessionTabs.find((tab) => tab.id === activeSessionId)?.directoryId)?.review;
+  // Reads the saved reviewer ID after the page mounts.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       try { setReviewerProfileId(localStorage.getItem("neurotrace:reviewer-id") ?? ""); }
@@ -2067,6 +1567,7 @@ export default function Home() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
+  // Scrolls the active recording tab into view without changing the session order.
   useEffect(() => {
     document.querySelector<HTMLElement>(`[data-session-tab="${activeSessionId}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2081,6 +1582,7 @@ export default function Home() {
   const [labelsTab, setLabelsTab] = useState<LabelTab>("events");
   const [toolbarTools, setToolbarTools] = useState<ToolbarToolId[]>([]);
   const [layoutPreferencesReady, setLayoutPreferencesReady] = useState(false);
+  // Restores sidebar and toolbar preferences after hydration.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       try {
@@ -2091,6 +1593,7 @@ export default function Home() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
+  // Persists workspace layout only after reading the stored preferences.
   useEffect(() => {
     if (!layoutPreferencesReady) return;
     try { localStorage.setItem("neurotrace:workspace-layout", JSON.stringify({ sidebarTab, infoTab, labelsTab, toolbarTools })); }
@@ -2275,19 +1778,23 @@ export default function Home() {
     setToast("Canceling recording load…");
   }, []);
 
+  // Keeps the latest annotations available to asynchronous imports and review saves.
   useLayoutEffect(() => {
     annotationsRef.current = annotations;
   }, [annotations]);
 
+  // Updates the refs used to read the event queue and active candidate outside render.
   useLayoutEffect(() => {
     candidatesRef.current = candidates;
     activeCandidateIndexRef.current = activeCandidate;
   }, [activeCandidate, candidates]);
 
+  // Updates the active session ref before pending asynchronous work can publish.
   useLayoutEffect(() => {
     activeSessionIdRef.current = activeSessionId;
   }, [activeSessionId]);
 
+  // Restores validated keyboard bindings from browser storage.
   useEffect(() => {
     try {
       const savedControls = localStorage.getItem("neurotrace:controls");
@@ -2299,6 +1806,7 @@ export default function Home() {
     } catch { /* local preferences are optional */ }
   }, []);
 
+  // Restores the browser-local bias lock preference after hydration.
   useEffect(() => {
     try {
       // Restore this browser-local preference after hydration, not from a recording.
@@ -2315,6 +1823,7 @@ export default function Home() {
     } catch { /* the toggle still works when browser storage is unavailable */ }
   };
 
+  // Persists the current keyboard bindings if browser storage is available.
   useEffect(() => {
     try {
       localStorage.setItem("neurotrace:controls", JSON.stringify(controlBindings));
@@ -2501,10 +2010,12 @@ export default function Home() {
       : tab));
   }, [activeCandidate, activeSessionId, anatomicalGroups, bottomTracksOpen, channelSelectionActive, companionBundle, controlBindings, cursorAmplitude, cursorLocked, cursorTime, customTools, queueAcrossSessions, enabledEphysLabelIds, expandedChannels, channelGroupGap, channelFitRestore, filters, focusedChannel, gain, hasRecording, hiddenLabelTypes, labelKeywords, labelLibrary, labelsVisible, leftPanelOpen, meta, montage, primaryFile, rawSourceHash, recoveryStatus, reviewer, reviewViewArrival, sidebarTab, infoTab, labelsTab, toolbarTools, selectedAnnotationId, selectedChannels, selection, sessionKey, sessionTabs, snapMode, sourceHash, sourceInterpretation, spectrogramAnchor, spectrogramChannels, spectrogramOpen, spectrogramFrequencyRange, timebase, traceDisplayMode, uploadedFileInputs, viewStart, waveformVerticalViewport]);
 
+  // Keeps page-exit saves pointed at the current session snapshot callback.
   useLayoutEffect(() => {
     flushSessionRef.current = storeActiveSession;
   }, [storeActiveSession]);
 
+  // Flushes the review state on page exit or when the document becomes hidden.
   useEffect(() => {
     /** Flushes the active session through its current save callback. */
     const flush = () => flushSessionRef.current();
@@ -2518,6 +2029,7 @@ export default function Home() {
     };
   }, []);
 
+  // Debounces review draft saves until loading, playback, and view restoration stop.
   useEffect(() => {
     if (!activeReviewIdentity || !hasRecording || verifyingSource || importBusy || reviewViewArrival || playing) return;
     const timer = window.setTimeout(() => flushSessionRef.current(), 650);
@@ -2528,12 +2040,14 @@ export default function Home() {
     selection, sessionKey, snapMode, sourceInterpretation, spectrogramAnchor, spectrogramChannels, spectrogramFrequencyRange, spectrogramOpen, timebase,
     traceDisplayMode, verifyingSource, viewStart, waveformVerticalViewport]);
 
+  // Saves periodic review checkpoints while playback moves through the recording.
   useEffect(() => {
     if (!activeReviewIdentity || !playing) return;
     const timer = window.setInterval(() => flushSessionRef.current(), 5000);
     return () => window.clearInterval(timer);
   }, [activeReviewIdentity, playing]);
 
+  // Aborts pending source verification and waveform work when the workspace unmounts.
   useEffect(() => () => {
     sourceVerificationAbortRef.current?.abort();
     displayAbortRef.current?.abort();
@@ -3435,6 +2949,7 @@ export default function Home() {
   const commitSelected = useCallback((force = false, advanceAfter = false) =>
     commitAnnotation(selectedAnnotation, force, advanceAfter), [commitAnnotation, selectedAnnotation]);
 
+  // Saves a debounced browser recovery snapshot for standalone recordings.
   useEffect(() => {
     if (!hasRecording || verifyingSource || activeReviewIdentity) return;
     const timer = window.setTimeout(() => {
@@ -3493,6 +3008,7 @@ export default function Home() {
 
   // Optional work belongs to the active recording, not the import transaction.
   // Switching/closing tabs cancels it; review edits and export stay available.
+  // Starts an overview for the active source and cancels it when the source changes.
   useEffect(() => {
     if (!hasRecording || verifyingSource) return;
     const source = sourceRef.current;
@@ -3579,6 +3095,7 @@ export default function Home() {
     };
   }, [activeSessionId, commitViewStart, hasRecording, sessionKey, verifyingSource]);
 
+  // Reads and prepares the latest requested waveform window and cancels obsolete work.
   useEffect(() => {
     displayAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -4487,94 +4004,12 @@ export default function Home() {
     return () => abortController.abort();
   }, [displaySettingsKey, overviewDisplayPolicy, filters, hasRecording, matlabAnatomicalLayout, meta, montage, overviewRefreshRevision, playbackRequestRevision, selectedChannels, signalViewStart, timebase, verifyingSource, waveformWidth]);
 
-  // A waveform refresh creates new display arrays without changing the raw
-  // contact being analyzed. Depend on that contact, not the array identity, so
-  // completing a long waveform read does not restart the same spectrogram.
-  const spectrogramSourceIndex = display.primarySourceIndices[focusedChannel];
-  const spectrogramInputPlan = useMemo(() => {
-    const anchor = spectrogramAnchor !== null && spectrogramAnchor >= signalViewStart && spectrogramAnchor <= signalViewStart + timebase
-      ? spectrogramAnchor : signalViewStart + timebase / 2;
-    try {
-      const plan = matlabSpectrogramInputPlan(meta, spectrogramSourceIndex, signalViewStart, timebase, anchor, spectrogramChannels);
-      return { plan, error: "",
-        requestKey: JSON.stringify([sessionKey, plan]) };
-    } catch (error) {
-      return { plan: null, error: error instanceof Error ? error.message : "Invalid spectrogram inputs",
-        requestKey: JSON.stringify([sessionKey, signalViewStart, timebase, spectrogramSourceIndex]) };
-    }
-  }, [meta, sessionKey, signalViewStart, spectrogramAnchor, spectrogramChannels, spectrogramSourceIndex, timebase]);
+  const spectrogramInputPlan = useWorkspaceSpectrogram({
+    display, focusedChannel, hasRecording, meta, sessionKey, setSpectrogramState, signalViewStart,
+    sourceRef, spectrogramAnchor, spectrogramChannels, spectrogramOpen, spectrogramResultsRef, timebase,
+  });
 
-  // Raw-group Gabor analysis covers the whole visible window. The worker asks
-  // for bounded source slices; never send reduced waveform/montage samples.
-  useEffect(() => {
-    const source = sourceRef.current;
-    const { plan, requestKey } = spectrogramInputPlan;
-    if (!spectrogramOpen
-      || !hasRecording
-      || !source
-      || !plan) {
-      setSpectrogramState(null);
-      return;
-    }
-
-    const cached = spectrogramResultsRef.current.get(requestKey);
-    if (cached) {
-      setSpectrogramState({ requestKey, result: cached, progress: 1, error: "" });
-      return;
-    }
-    const abortController = new AbortController();
-    const reader = createMatlabFileReader(source, { signal: abortController.signal });
-    const operation = performanceDiagnostics.beginDecode({
-      label: `Full-window Gabor spectrogram · ${plan.sourceIndices.length}-channel power average`,
-      totalBytes: plan.sampleCount * plan.sourceIndices.length * 4,
-      phase: "Computing full-window Gabor wavelets",
-    });
-    setSpectrogramState({ requestKey, result: null, progress: 0, error: "" });
-    void computeFullWindowSpectrogramOffThread(plan, async (offset, count) => {
-      abortController.signal.throwIfAborted();
-      const first = plan.firstSourceSample + offset;
-      // Quarter-sample read margin avoids seek-floor roundoff. Slice using the
-      // returned source origin so neither timing nor the retained count moves.
-      const start = Math.max(0, first - .25) / plan.sampleRate;
-      const windowData = await readMatlabSourceWindow(source, start, (count + 1) / plan.sampleRate,
-        plan.sourceIndices, { signal: abortController.signal }, reader);
-      abortController.signal.throwIfAborted();
-      return plan.sourceIndices.map((_, position) => {
-        const begin = first - Math.round(windowData.channelStartSecs[position] * plan.sampleRate);
-        if (begin < 0 || windowData.data[position].length < begin + count) throw new Error("Spectrogram source read did not cover the requested samples.");
-        return windowData.data[position].slice(begin, begin + count);
-      });
-    }, { signal: abortController.signal,
-    /** Handles the progress. */
-    onProgress: (completed, total) => {
-      if (abortController.signal.aborted || sourceRef.current !== source) return;
-      operation.update({ completedBytes: completed * plan.sourceIndices.length * 4 });
-      setSpectrogramState({ requestKey, result: null, progress: completed / total, error: "" });
-    } })
-      .then((result) => {
-        if (abortController.signal.aborted || sourceRef.current !== source) return;
-        operation.finish({ completedBytes: plan.sampleCount * plan.sourceIndices.length * 4, durationMs: result.metrics.computeMs });
-        const cache = spectrogramResultsRef.current;
-        cache.set(requestKey, result);
-        let bytes = [...cache.values()].reduce((sum, entry) => sum + entry.metrics.outputBytes, 0);
-        while (cache.size > 4 || bytes > 64 * 1024 * 1024) {
-          const oldest = cache.keys().next().value!;
-          bytes -= cache.get(oldest)!.metrics.outputBytes;
-          cache.delete(oldest);
-        }
-        setSpectrogramState({ requestKey, result, progress: 1, error: "" });
-      })
-      .catch((error) => {
-        const aborted = abortController.signal.aborted || isAbortFailure(error);
-        operation[aborted ? "cancel" : "fail"]();
-        if (!aborted && sourceRef.current === source) {
-          setSpectrogramState({ requestKey, result: null, progress: 0,
-            error: error instanceof Error ? error.message : "Could not load spectrogram data." });
-        }
-      }).finally(() => reader.dispose());
-    return () => { abortController.abort(); reader.dispose(); operation.cancel(); };
-  }, [hasRecording, spectrogramInputPlan, spectrogramOpen]);
-
+  // Advances the cursor using prepared sample coverage and buffers missing windows.
   useEffect(() => {
     if (!hasRecording || !playing) return;
     let previousTick = performance.now();
@@ -4604,6 +4039,7 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, [displaySettingsKey, hasRecording, meta.durationSec, playing, timebase]);
 
+  // Measures frame cadence only while a recording view is mounted.
   useEffect(() => {
     if (!hasRecording || activeSessionContentView !== "recording") return;
     let frame = 0;
@@ -4616,393 +4052,14 @@ export default function Home() {
     return () => window.cancelAnimationFrame(frame);
   }, [activeSessionContentView, hasRecording]);
 
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      if (waveformFrameRef.current) {
-        waveformFrameRef.current.width = 0;
-        waveformFrameRef.current.height = 0;
-        waveformFrameRef.current = null;
-      }
-      return;
-    }
-    /** Paints the current plot into its bounded canvas surface. */
-    const draw = () => {
-      const rect = canvas.getBoundingClientRect();
-      const canvasScale = boundedCanvasScale(rect.width, rect.height, window.devicePixelRatio || 1);
-      const backingWidth = Math.max(1, Math.floor(rect.width * canvasScale));
-      const backingHeight = Math.max(1, Math.floor(rect.height * canvasScale));
-      const frame = waveformFrameRef.current ??= document.createElement("canvas");
-      if (frame.width !== backingWidth) frame.width = backingWidth;
-      if (frame.height !== backingHeight) frame.height = backingHeight;
-      const context = frame.getContext("2d", { alpha: false });
-      if (!context) return;
-      const renderSpan = performanceDiagnostics.beginRender();
-      performanceDiagnostics.recordCanvasSurface(
-        "waveform",
-        { width: backingWidth, height: backingHeight },
-        { gpuSurfaceCopies: 2 },
-      );
-      performanceDiagnostics.recordCanvasSurface("waveform-frame", { width: backingWidth, height: backingHeight });
-      /** Copies the completed waveform frame to the visible canvas and finishes timing. */
-      const presentFrame = () => {
-        const output = canvas.getContext("2d", { alpha: false });
-        if (!output) { renderSpan.finish(); return; }
-        if (canvas.width !== backingWidth) canvas.width = backingWidth;
-        if (canvas.height !== backingHeight) canvas.height = backingHeight;
-        output.setTransform(1, 0, 0, 1, 0, 0);
-        output.drawImage(frame, 0, 0);
-        renderSpan.finish();
-      };
-      context.setTransform(canvasScale, 0, 0, canvasScale, 0, 0);
-      context.lineJoin = "bevel";
-      context.lineCap = "butt";
-      context.miterLimit = 1;
-      const width = rect.width;
-      const height = rect.height;
-      const displayStart = viewStart;
-      const displayEnd = displayStart + timebase;
-      context.fillStyle = "#071216";
-      context.fillRect(0, 0, width, height);
-
-      // A montage/filter change invalidates the old traces immediately. Neither
-      // scrolling nor resizing may repaint them under the newly selected mode.
-      if (display.settingsKey !== displaySettingsKey) {
-        presentFrame();
-        return;
-      }
-
-      const plotTop = CHANNEL_RAIL_HEADER_HEIGHT;
-      const plotHeight = Math.max(1, height - plotTop);
-      const { rowHeight, yForUnit } = channelPlotGeometry(channelRowLayout, plotHeight, expandedChannels, waveformVerticalViewport);
-      // A changed montage can clamp scrollTop before its scroll event fires.
-      // Match the channel rail and hit testing using the live offset each paint.
-      const rowScrollOffset = expandedChannels
-        ? waveformScrollRef.current?.scrollTop ?? channelScrollOffsetRef.current
-        : 0;
-      /** Returns the top edge of the requested display row. */
-      const rowTopForChannel = (channel: number) => plotTop + yForUnit(channelRowLayout.rowStartUnits[channel])
-        - rowScrollOffset;
-      const lastRowBottom = display.labels.length ? rowTopForChannel(display.labels.length - 1) + rowHeight : height;
-      const plotBottom = Math.max(plotTop, Math.min(height, lastRowBottom));
-
-      context.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
-      context.textAlign = "center";
-      context.textBaseline = "top";
-      const secondsPerGrid = measuredTimeGridInterval(timebase, width, (interval) => {
-        const gridLabelReference = activeCandidateTime !== null
-          ? formatRelativeTime(Math.max(
-              Math.abs(displayStart - activeCandidateTime),
-              Math.abs(displayEnd - activeCandidateTime),
-            )).replace(" s", "")
-          : formatTimeGridClock(displayEnd, interval);
-        return context.measureText(gridLabelReference).width;
-      }, { candidateRelative: activeCandidateTime !== null });
-      const gridAnchor = activeCandidateTime ?? 0;
-      const firstGridIndex = Math.ceil((displayStart - gridAnchor) / secondsPerGrid);
-      for (let gridIndex = firstGridIndex; ; gridIndex += 1) {
-        const second = gridAnchor + gridIndex * secondsPerGrid;
-        if (second > displayEnd + 1e-9) break;
-        if (second < 0 || second > meta.durationSec) continue;
-        const x = ((second - displayStart) / timebase) * width;
-        context.strokeStyle = gridIndex % 5 === 0 ? "rgba(133,171,181,.20)" : "rgba(133,171,181,.09)";
-        context.beginPath(); context.moveTo(x, 0); context.lineTo(x, plotBottom); context.stroke();
-        context.fillStyle = "rgba(167,190,197,.74)";
-        context.fillText(
-          activeCandidateTime !== null
-            ? formatRelativeTime(second - activeCandidateTime).replace(" s", "")
-            : formatTimeGridClock(second, secondsPerGrid),
-          x,
-          5,
-        );
-      }
-
-      for (const region of display.flatlineRegions) {
-        if (region.endSec <= displayStart || region.startSec >= displayEnd) continue;
-        const x1 = ((Math.max(region.startSec, displayStart) - displayStart) / timebase) * width;
-        const x2 = ((Math.min(region.endSec, displayEnd) - displayStart) / timebase) * width;
-        context.fillStyle = "rgba(243, 187, 95, .08)";
-        context.fillRect(x1, plotTop, Math.max(1, x2 - x1), plotBottom - plotTop);
-        context.fillStyle = "rgba(243, 187, 95, .74)";
-        context.textAlign = "left";
-        context.fillText("RAW SOURCE FLATLINE", x1 + 4, CHANNEL_RAIL_HEADER_HEIGHT + 3);
-        context.textAlign = "center";
-      }
-
-      // Selection stores source identities, while montage/group rows can be reordered.
-      const selectedSources = new Set(spectrogramChannels);
-      /** Reports whether the value is selected channel. */
-      const isSelectedChannel = (channel: number) => selectedSources.size
-        ? selectedSources.has(display.primarySourceIndices[channel])
-        : channelSelectionActive && channel === focusedChannel;
-
-      if (activeCandidateVisible && activeCandidateTime !== null && activeCandidateTime >= displayStart && activeCandidateTime <= displayEnd) {
-        const eventX = ((activeCandidateTime - displayStart) / timebase) * width;
-        context.save();
-        context.strokeStyle = "rgba(232, 240, 239, .9)";
-        context.lineWidth = 1.2;
-        context.setLineDash([6, 4]);
-        context.beginPath(); context.moveTo(eventX, plotTop); context.lineTo(eventX, height); context.stroke();
-        context.setLineDash([]);
-        context.fillStyle = "rgba(232, 240, 239, .94)";
-        context.textAlign = eventX > width - 150 ? "right" : "left";
-        context.fillText("SOURCE EVENT · 0.000 s", eventX + (eventX > width - 150 ? -5 : 5), plotTop + 4);
-        context.restore();
-      }
-
-      for (let channel = 0; channel < display.data.length; channel += 1) {
-        const rowTop = rowTopForChannel(channel);
-        const center = rowTop + rowHeight * 0.5;
-        if (rowTop + rowHeight < plotTop || rowTop > height) continue;
-        if (isSelectedChannel(channel)) {
-          context.fillStyle = "rgba(90, 169, 255, .065)";
-          context.fillRect(0, rowTop, width, rowHeight);
-          if (rowHeight >= 2) {
-            context.strokeStyle = "rgba(90, 169, 255, .28)";
-            context.strokeRect(.5, rowTop + .5, width - 1, rowHeight - 1);
-          }
-        }
-        context.strokeStyle = "rgba(116,153,162,.11)";
-        context.beginPath(); context.moveTo(0, center); context.lineTo(width, center); context.stroke();
-      }
-
-      const waveformAnnotations = labelsVisible ? displayAnnotations : [];
-      if (timebase > 5 * 60 && waveformAnnotations.length > MAX_INTERACTIVE_TIMELINE_ANNOTATIONS) {
-        const densityBins = clusterTimelineDensity(
-          waveformAnnotations.filter((item) => annotationGeometry(item) !== "session"),
-          { start: displayStart, end: displayEnd },
-          TIMELINE_DENSITY_BINS_PER_TRACK,
-        );
-        for (const bin of densityBins) {
-          const x1 = ((bin.start - displayStart) / timebase) * width;
-          const x2 = ((bin.end - displayStart) / timebase) * width;
-          const alpha = Math.min(.16, .035 + Math.log2(bin.count + 1) * .025);
-          context.fillStyle = bin.track === "context"
-            ? `rgba(102, 174, 245, ${alpha})`
-            : bin.track === "windowed"
-              ? `rgba(243, 187, 95, ${alpha})`
-              : `rgba(239, 127, 115, ${alpha})`;
-          context.fillRect(x1, 0, Math.max(2, x2 - x1), height);
-        }
-      } else {
-        for (const item of waveformAnnotations) {
-          if (item.end < displayStart || item.start > displayEnd) continue;
-          const label = annotationLabel(item, labelLibrary);
-          if (!label) continue;
-          const x1 = ((Math.max(item.start, displayStart) - displayStart) / timebase) * width;
-          const geometry = annotationGeometry(item);
-          if (geometry === "session") continue;
-          const x2 = geometry === "point" ? x1 : ((Math.min(item.end, displayEnd) - displayStart) / timebase) * width;
-          context.globalAlpha = item.status === "suggestion" ? 0.07 : item.status === "draft" ? 0.11 : 0.075;
-          context.fillStyle = label.color;
-          context.fillRect(x1, 0, Math.max(geometry === "point" ? 2 : x2 - x1, 2), height);
-          context.globalAlpha = 1;
-          if (geometry === "point") {
-            context.strokeStyle = label.color;
-            context.setLineDash(item.status === "suggestion" ? [4, 4] : []);
-            context.beginPath(); context.moveTo(x1, 20); context.lineTo(x1, height); context.stroke();
-            context.setLineDash([]);
-          }
-        }
-      }
-
-      const traceOrder = display.data.map((_, index) => index).sort((left, right) => {
-        return Number(isSelectedChannel(left)) - Number(isSelectedChannel(right)) || left - right;
-      });
-      const confineTracesToRows = traceDisplayMode === "clamped";
-      for (const channel of traceOrder) {
-        const values = display.data[channel];
-        const sampleRate = display.sampleRates[channel] ?? 1;
-        const rowStartSec = display.startSecs[channel] ?? displayStart;
-        const rowTop = rowTopForChannel(channel);
-        const center = rowTop + rowHeight * 0.5;
-        if (rowTop + rowHeight < plotTop || rowTop > height) continue;
-        if (!values.length || !(sampleRate > 0)) continue;
-        const scale = legacyRawCountDisplay
-          ? (rowHeight * gain) / LEGACY_RAW_COUNTS_PER_ROW
-          : (rowHeight * 0.36 * gain) / 100;
-        const selected = isSelectedChannel(channel);
-        let overflow = false;
-        context.save();
-        context.beginPath();
-        if (confineTracesToRows) context.rect(0, rowTop, width, rowHeight);
-        else context.rect(0, plotTop, width, plotHeight);
-        context.clip();
-        context.strokeStyle = selected ? "rgba(242, 255, 251, 1)" : "rgba(218, 235, 232, .72)";
-        context.lineWidth = selected ? 1.25 : 0.85;
-        const envelope = display.envelopes[channel];
-        if (envelope) {
-          const baseline = display.traceBaselines[channel] ?? 0;
-          overflow = drawContinuousTrace(
-            context,
-            values,
-            envelope.startSec,
-            envelope.bucketDurationSec,
-            0.5,
-            displayStart,
-            timebase,
-            width,
-            center,
-            rowTop,
-            rowHeight,
-            baseline,
-            scale,
-            confineTracesToRows,
-            plotTop,
-            plotHeight,
-            envelope.gaps,
-            envelope,
-          );
-          if (confineTracesToRows
-            && envelopeWindowMatchesViewport(
-                envelope.startSec,
-                envelope.bucketDurationSec,
-                values.length,
-                displayStart,
-                timebase,
-              )) {
-            drawSampleClippingRibbon(
-              context,
-              envelope.minima,
-              envelope.maxima,
-              envelope.gaps,
-              envelope.startSec,
-              envelope.bucketDurationSec,
-              displayStart,
-              timebase,
-              width,
-              rowTop,
-              rowHeight,
-              baseline,
-              scale,
-            );
-          }
-        } else {
-          const baseline = display.traceBaselines[channel] ?? 0;
-          overflow = drawContinuousTrace(
-            context,
-            values,
-            rowStartSec,
-            1 / sampleRate,
-            0,
-            displayStart,
-            timebase,
-            width,
-            center,
-            rowTop,
-            rowHeight,
-            baseline,
-            scale,
-            confineTracesToRows,
-            plotTop,
-            plotHeight,
-          );
-          if (confineTracesToRows) {
-            drawSampleClippingRibbon(
-              context,
-              values,
-              values,
-              undefined,
-              rowStartSec,
-              1 / sampleRate,
-              displayStart,
-              timebase,
-              width,
-              rowTop,
-              rowHeight,
-              baseline,
-              scale,
-            );
-          }
-        }
-        context.restore();
-        if (confineTracesToRows && overflow) {
-          const markerHalfHeight = Math.min(4, rowHeight * .4);
-          context.fillStyle = "rgba(255, 135, 120, .92)";
-          context.beginPath();
-          context.moveTo(width - 7, center - markerHalfHeight);
-          context.lineTo(width - 2, center);
-          context.lineTo(width - 7, center + markerHalfHeight);
-          context.closePath();
-          context.fill();
-        }
-      }
-
-      const scaleRow = clamp(focusedChannel, 0, Math.max(0, display.data.length - 1));
-      if (display.data.length) {
-        const scale = legacyRawCountDisplay
-          ? (rowHeight * gain) / LEGACY_RAW_COUNTS_PER_ROW
-          : (rowHeight * 0.36 * gain) / 100;
-        const barValue = (legacyRawCountDisplay ? 5_000 : 100) / gain;
-        const x = Math.max(18, width - 34);
-        const y = rowTopForChannel(scaleRow) + rowHeight * .5;
-        const halfHeight = barValue * scale * .5;
-        if (y + halfHeight >= plotTop && y - halfHeight <= height) {
-          context.strokeStyle = "rgba(90, 169, 255, .95)";
-          context.lineWidth = 1.25;
-          context.beginPath();
-          context.moveTo(x, y - halfHeight); context.lineTo(x, y + halfHeight);
-          context.moveTo(x - 4, y - halfHeight); context.lineTo(x + 4, y - halfHeight);
-          context.moveTo(x - 4, y + halfHeight); context.lineTo(x + 4, y + halfHeight);
-          context.stroke();
-          context.fillStyle = "rgba(155, 225, 207, .92)";
-          context.textAlign = "right";
-          context.textBaseline = "middle";
-          context.fillText(
-            legacyRawCountDisplay
-              ? `${Math.round(barValue).toLocaleString()} counts`
-              : formatAmplitude(barValue, display.units[scaleRow] || "a.u."),
-            x - 7,
-            y,
-          );
-        }
-      }
-
-      if (markOnset !== null) {
-        const onsetX = ((markOnset - displayStart) / timebase) * width;
-        context.strokeStyle = "#5aa9ff";
-        context.lineWidth = 2;
-        context.setLineDash([7, 4]);
-        context.beginPath(); context.moveTo(onsetX, 0); context.lineTo(onsetX, height); context.stroke();
-        context.setLineDash([]);
-      }
-      if (display.labels.length && lastRowBottom >= plotTop && lastRowBottom <= height) {
-        context.fillStyle = "#3b5660";
-        context.fillRect(0, Math.min(height - 1, lastRowBottom), width, 1);
-      }
-      presentFrame();
-    };
-    waveDrawRef.current = draw;
-    draw();
-    return () => {
-      waveDrawRef.current = () => {};
-      performanceDiagnostics.removeCanvasSurface("waveform");
-      performanceDiagnostics.removeCanvasSurface("waveform-frame");
-    };
-  }, [activeCandidateTime, activeSessionContentView, activeCandidateVisible, displayAnnotations, channelRowLayout, channelSelectionActive, display, displaySettingsKey, expandedChannels, focusedChannel, gain, labelLibrary, labelsVisible, legacyRawCountDisplay, markOnset, meta.durationSec, montage, spectrogramChannels, timebase, traceDisplayMode, viewStart, waveformVerticalViewport]);
-
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    /** Updates the waveform width before requesting data at the new resolution. */
-    const measure = () => {
-      const nextWidth = Math.max(1, Math.round(canvas.getBoundingClientRect().width));
-      if (waveformWidthRef.current === nextWidth) {
-        waveDrawRef.current();
-        return;
-      }
-      waveformWidthRef.current = nextWidth;
-      // The width state drives the data reduction and then the normal draw
-      // effect. Avoid drawing the old display at the new size first.
-      setWaveformWidth(nextWidth);
-    };
-    // The canvas is absent on blank sessions and in file-structure view, so
-    // measure as soon as the recording view remounts it.
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [activeSessionContentView, hasRecording]);
+  useWaveformCanvas({
+    activeCandidateTime, activeCandidateVisible, activeSessionContentView, canvasRef, channelRowLayout,
+    channelScrollOffsetRef, channelSelectionActive, display, displayAnnotations, displaySettingsKey,
+    expandedChannels, focusedChannel, gain, hasRecording, labelLibrary, labelsVisible,
+    legacyRawCountDisplay, markOnset, meta, montage, setWaveformWidth, spectrogramChannels, timebase,
+    traceDisplayMode, viewStart, waveDrawRef, waveformFrameRef, waveformScrollRef, waveformVerticalViewport,
+    waveformWidthRef,
+  });
 
   const updateExpandedChannelViewport = useCallback(() => {
     const container = waveformScrollRef.current;
@@ -5019,6 +4076,7 @@ export default function Home() {
     });
   }, [expandedChannels]);
 
+  // Observes the waveform scroll container and synchronizes its expanded viewport.
   useLayoutEffect(() => {
     const container = waveformScrollRef.current;
     if (!container) return;
@@ -5349,6 +4407,7 @@ export default function Home() {
     }
   };
 
+  // Tracks pointer motion and commits or cancels the annotation drag.
   useEffect(() => {
     /** Applies the preview. */
     const applyPreview = () => {
@@ -5563,6 +4622,7 @@ export default function Home() {
       : "No labels inside selection box");
   };
 
+  // Updates group spacing during a pointer drag and releases the active pointer on completion.
   useEffect(() => {
     /** Handles the move. */
     const onMove = (event: PointerEvent) => {
@@ -5665,10 +4725,12 @@ export default function Home() {
     });
   }, [clearWheelPanSettle, expandedChannels, previewViewStartSafe, setTimeWindow, timebase, viewStart, waveformVerticalViewport]);
 
+  // Keeps the wheel listener pointed at the current viewport handler.
   useLayoutEffect(() => {
     viewerWheelRef.current = onViewerWheel;
   }, [onViewerWheel]);
 
+  // Attaches wheel navigation while the recording view is mounted.
   useEffect(() => {
     if (!hasRecording) return;
     const viewer = viewerRef.current;
@@ -5679,6 +4741,7 @@ export default function Home() {
     return () => viewer.removeEventListener("wheel", handleWheel, { capture: true });
   }, [activeSessionContentView, hasRecording]);
 
+  // Cancels pending wheel frames and settle timers when the workspace unmounts.
   useEffect(() => () => {
     if (wheelFrameRef.current !== null) window.cancelAnimationFrame(wheelFrameRef.current);
     clearWheelPanSettle();
@@ -5731,6 +4794,7 @@ export default function Home() {
     setToast(`${event.label} · ${formatClock(event.timeSec, true)}${incomplete ? " · Some recordings could not be fully checked" : ""}`);
   }, [commitViewStart]);
 
+  // Jumps to a queued directory event when its target session is ready.
   useEffect(() => {
     if (!directoryEventArrival || directoryEventArrival.sessionId !== activeSessionId
       || !hasRecording || verifyingSource || importBusy) return;
@@ -6605,6 +5669,7 @@ export default function Home() {
     setSessionTabs((current) => current.filter((tab) => tab.id !== sessionId));
   }, [detachDirectorySession]);
 
+  // Reapplies a saved review view after the destination recording opens.
   useEffect(() => {
     if (!reviewViewArrival || reviewViewArrival.sessionId !== activeSessionId || importBusy || !hasRecording) return;
     const frame = window.requestAnimationFrame(() => {
@@ -6694,6 +5759,7 @@ export default function Home() {
     if (directoryCatalogIdRef.current === request.catalogId) setDirectoryStatuses(statuses);
   }, [completeDirectoryReplacement, directoryCatalogs]);
 
+  // Starts the queued directory import only after its destination session becomes active.
   useEffect(() => {
     const request = queuedDirectoryOpen;
     if (!request || request.sessionId !== activeSessionId || queuedDirectoryOpenRef.current !== request) return;
@@ -7084,6 +6150,7 @@ export default function Home() {
 
   // Wait for the selected tab's render before calling its import closure.
   // Calling immediately after setActiveSessionId would load into the old tab.
+  // Refreshes the callback used to import a queued directory recording.
   useLayoutEffect(() => {
     directoryImportRunnerRef.current = importFiles;
   });
@@ -7493,6 +6560,7 @@ export default function Home() {
   };
 
 
+  // Moves focus into the active dialog and restores it when the dialog closes.
   useEffect(() => {
     const modalOpen = pendingLabel !== null || olderReviews !== null || showLabelLibrary || showEphysLabelPicker || showDirectorySessions || showHelp || showSettings || showChannels || showImport || showProjectSave || showSessionMap || showAnnotationEditor || queueDetailEntry || confirmCommit.length > 0;
     if (!modalOpen) return;
@@ -7537,6 +6605,7 @@ export default function Home() {
     };
   }, [confirmCommit.length, olderReviews, pendingLabel, queueDetailEntry, showAnnotationEditor, showChannels, showDirectorySessions, showEphysLabelPicker, showLabelLibrary, showLabelVisibilityFilter, showHelp, showImport, showProjectSave, showSessionMap, showSettings]);
 
+  // Routes keyboard commands according to focus and the currently open dialog.
   useEffect(() => {
     /** Handles the key. */
     const onKey = (event: KeyboardEvent) => {
@@ -8546,7 +7615,6 @@ export default function Home() {
           </div>
 
 
-
           {hasRecording && activeCandidateItem && activeCandidateVisible && <section className="candidate-review-bar" data-tutorial="source-review" aria-label="Source event review" data-review-status={activeCandidateItem.status}>
             <div className="candidate-review-identity">
               <span>Source event {activeCandidate + 1}/{candidates.length}</span>
@@ -9304,973 +8372,4 @@ export default function Home() {
       />}
     </main>
   );
-}
-
-/** Calculates the height available after fixed viewer controls are accounted for. */
-function availableSpectrogramHeight(panel: HTMLDivElement | null) {
-  const viewer = panel?.parentElement;
-  if (!panel || !viewer) return MAX_SPECTROGRAM_HEIGHT;
-  const waveform = viewer.querySelector<HTMLElement>(".waveform-wrap");
-  const fixedSiblingHeight = Array.from(viewer.children).reduce((height, child) => {
-    if (child === panel || child === waveform) return height;
-    return height + child.getBoundingClientRect().height;
-  }, 0);
-  return clamp(
-    viewer.clientHeight - fixedSiblingHeight,
-    MIN_SPECTROGRAM_HEIGHT,
-    MAX_SPECTROGRAM_HEIGHT,
-  );
-}
-
-type SpectrogramTool = "browse" | "box-zoom";
-
-type SpectrogramZoomBox = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-};
-
-type SpectrogramPanelProps = {
-  toolsHost?: HTMLDivElement | null;
-  controlBindings: ControlBindings;
-  waveformCanvasRef: React.RefObject<HTMLCanvasElement | null>;
-  spectrum: MatlabSpectrogramResult | null;
-  progress: number;
-  sampleRate: number;
-  channelCount: number;
-  inputError: string;
-  viewStart: number;
-  viewDuration: number;
-  sessionDuration: number;
-  cursor: number;
-  label: string;
-  onPreviewStart(start: number): void;
-  onCommitStart(start: number): void;
-  onCenter(time: number): void;
-  frequencyRange: SpectrogramFrequencyRange;
-  onFrequencyRangeChange(range: SpectrogramFrequencyRange): void;
-  onZoom(range: { start: number; end: number } | null, frequencyRange?: SpectrogramFrequencyRange): void;
-  onHelp(): void;
-};
-
-// Frequency labels live in the channel rail, never inside the shared time plot.
-const SPECTROGRAM_PLOT_LEFT = 0;
-const SPECTROGRAM_PLOT_RIGHT = 0;
-const SPECTROGRAM_PLOT_TOP = 34;
-const SPECTROGRAM_PLOT_BOTTOM = 22;
-const SPECTROGRAM_MINIMUM_DRAG_PX = 4;
-
-/** Formats the actual time coverage represented by the wavelet cells. */
-function spectrogramAnalysisRange(spectrum: MatlabSpectrogramResult) {
-  const first = spectrum.times[0] ?? 0;
-  const last = spectrum.times[spectrum.width - 1] ?? 0;
-  // An overview's times identify cell centers; coverage includes their edges.
-  const halfCell = spectrum.tiled && spectrum.width > 1 ? (last - first) / (spectrum.width - 1) / 2 : 0;
-  const start = spectrum.dataStart + first - halfCell;
-  const end = spectrum.dataStart + last + halfCell;
-  return `${formatClock(start, true)}–${formatClock(end, true)}`;
-}
-
-/** Describes the resolution limit of a tiled wavelet overview. */
-function spectrogramAnalysisNote(spectrum: MatlabSpectrogramResult) {
-  return spectrum.tiled ? `Full-window wavelet overview${(spectrum.timeStride ?? 1) > 1 ? " · sampled power" : ""} · zoom in for detail` : "";
-}
-
-/** Maps a normalized intensity to the MATLAB jet palette. */
-function matlabJet(value: number) {
-  const scaled = 4 * clamp(value, 0, 1);
-  const red = clamp(Math.min(scaled - 1.5, -scaled + 4.5), 0, 1);
-  const green = clamp(Math.min(scaled - 0.5, -scaled + 3.5), 0, 1);
-  const blue = clamp(Math.min(scaled + 0.5, -scaled + 2.5), 0, 1);
-  return [Math.round(red * 255), Math.round(green * 255), Math.round(blue * 255)] as const;
-}
-
-/** Pixel-bounded nearest-neighbor projection matching imagesc's endpoint coordinates. */
-function spectrogramDisplayRange(range: SpectrogramFrequencyRange, sampleRate: number) {
-  const maximum = Number.isFinite(sampleRate) && sampleRate > 0 ? Math.min(150, sampleRate / 2) : 0;
-  const minimumSpan = Math.min(1, maximum);
-  const max = clamp(Number.isFinite(range.max) ? range.max : maximum, minimumSpan, maximum);
-  const min = clamp(Number.isFinite(range.min) ? range.min : 0, 0, Math.max(0, max - minimumSpan));
-  return { min, max, maximum, minimumSpan };
-}
-
-/** Chooses readable frequency ticks inside the displayed range. */
-function spectrogramFrequencyTicks(min: number, max: number) {
-  const span = max - min;
-  if (!(span > 0)) return [];
-  const magnitude = 10 ** Math.floor(Math.log10(span / 5));
-  const step = [1, 2, 5, 10].find((factor) => factor * magnitude >= span / 5)! * magnitude;
-  const first = Math.ceil(min / step) * step;
-  return Array.from({ length: Math.max(0, Math.floor((max - first) / step + 1e-9) + 1) },
-    (_, index) => Number((first + index * step).toPrecision(12)));
-}
-
-/** Formats the spectrogram frequency. */
-function formatSpectrogramFrequency(frequency: number) {
-  return Number(frequency.toPrecision(6)).toString();
-}
-
-/** Maps wavelet cells into the visible pixel grid using the MATLAB-compatible color scale. */
-function rasterizeMatlabSpectrogram(
-  pixels: Uint8ClampedArray,
-  width: number,
-  height: number,
-  spectrum: MatlabSpectrogramResult,
-  viewStart: number,
-  viewDuration: number,
-  minimumHz: number,
-  maximumHz: number,
-  colorLimit: number,
-) {
-  const palette = Array.from({ length: 256 }, (_, index) => matlabJet(index / 255));
-  const missingColor = [7, 18, 22];
-  const firstTime = spectrum.dataStart + (spectrum.times[0] ?? 0);
-  const timeStep = spectrum.width > 1
-    ? (spectrum.times[spectrum.width - 1] - spectrum.times[0]) / (spectrum.width - 1)
-    : 1 / spectrum.sampleRate;
-  const frequencies = spectrum.frequencies;
-  const nyquist = spectrum.sampleRate / 2;
-  let lastBin = Math.min(spectrum.height, frequencies.length) - 1;
-  while (lastBin >= 0 && frequencies[lastBin] > nyquist) lastBin -= 1;
-  const lowerEdge = lastBin >= 0
-    ? Math.max(0, frequencies[0] - (lastBin > 0 ? (frequencies[1] - frequencies[0]) / 2 : .5)) : Infinity;
-  const upperEdge = lastBin >= 0
-    ? Math.min(nyquist, frequencies[lastBin] + (lastBin > 0 ? (frequencies[lastBin] - frequencies[lastBin - 1]) / 2 : .5)) : -Infinity;
-  // Locate each log-spaced bin by its actual Hz center on the linear axis.
-  // Adjacent cells meet halfway between centers; never extend past Nyquist.
-  // Walking downward through the centers costs O(height + bins), not O(N*bins).
-  let bin = lastBin;
-  for (let y = 0; y < height; y += 1) {
-    const frequency = maximumHz - ((y + .5) / height) * (maximumHz - minimumHz);
-    while (bin > 0 && frequency < (frequencies[bin - 1] + frequencies[bin]) / 2) bin -= 1;
-    const validFrequency = frequency >= lowerEdge && frequency <= upperEdge;
-    for (let x = 0; x < width; x += 1) {
-      const time = viewStart + ((x + .5) / width) * viewDuration;
-      const sample = Math.round((time - firstTime) / timeStep);
-      const value = validFrequency && bin >= 0 && sample >= 0 && sample < spectrum.width
-        ? spectrum.zScores[bin * spectrum.width + sample]
-        : Number.NaN;
-      const color = Number.isFinite(value)
-        ? palette[Math.round(clamp((value + colorLimit) / (2 * colorLimit), 0, 1) * 255)]
-        : missingColor;
-      const offset = (y * width + x) * 4;
-      pixels[offset] = color[0];
-      pixels[offset + 1] = color[1];
-      pixels[offset + 2] = color[2];
-      pixels[offset + 3] = 255;
-    }
-  }
-}
-
-/** Renders wavelet power and coordinates time-frequency browsing, zooming, and color controls. */
-function SpectrogramPanel({
-  toolsHost = null,
-  controlBindings,
-  waveformCanvasRef,
-  spectrum,
-  progress,
-  sampleRate,
-  channelCount,
-  inputError,
-  viewStart,
-  viewDuration,
-  sessionDuration,
-  cursor,
-  label,
-  onPreviewStart,
-  onCommitStart,
-  onCenter,
-  frequencyRange,
-  onFrequencyRangeChange,
-  onZoom,
-  onHelp,
-}: SpectrogramPanelProps) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const panel = panelRef.current;
-    const waveform = waveformCanvasRef.current;
-    if (!panel || !waveform) return;
-    /** Aligns the time plot. */
-    const alignTimePlot = () => {
-      const waveformRect = waveform.getBoundingClientRect();
-      const panelRect = panel.getBoundingClientRect();
-      // Measure the canvas, including any width lost to the channel scrollbar.
-      panel.style.gridTemplateColumns = `${Math.max(0, waveformRect.left - panelRect.left)}px ${waveformRect.width}px minmax(0, 1fr)`;
-    };
-    alignTimePlot();
-    const observer = new ResizeObserver(alignTimePlot);
-    observer.observe(waveform);
-    observer.observe(panel);
-    return () => observer.disconnect();
-  }, [waveformCanvasRef]);
-  const rasterCacheRef = useRef<{ spectrum: MatlabSpectrogramResult; key: string; canvas: HTMLCanvasElement } | null>(null);
-  const resizeRef = useRef<{ pointerId: number; startY: number; startHeight: number; maximumHeight: number } | null>(null);
-  const [spectrogramHeight, setSpectrogramHeight] = useState(DEFAULT_SPECTROGRAM_HEIGHT);
-  const previousHeightRef = useRef(DEFAULT_SPECTROGRAM_HEIGHT);
-  const interactionRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    currentX: number;
-    currentY: number;
-    originalViewStart: number;
-    tool: SpectrogramTool;
-  } | null>(null);
-  const [tool, setTool] = useState<SpectrogramTool>("browse");
-  const [zoomBox, setZoomBox] = useState<SpectrogramZoomBox | null>(null);
-  const [colorLimitShift, setColorLimitShift] = useState(0);
-  // Apply the same symmetric limits to the color readout and the raster.
-  const colorLimit = spectrum ? Math.max(Number.EPSILON, spectrum.colorLimit * Math.exp(colorLimitShift)) : 0;
-  const { maximum: maximumDisplayHz, minimumSpan: minimumDisplayHz,
-    min: effectiveDisplayMinHz, max: effectiveDisplayMaxHz } = spectrogramDisplayRange(frequencyRange, sampleRate);
-  const displayFrequencySpanHz = Math.max(Number.EPSILON, effectiveDisplayMaxHz - effectiveDisplayMinHz);
-
-  useEffect(() => {
-    /** Handles the move. */
-    const onMove = (event: PointerEvent) => {
-      const resize = resizeRef.current;
-      if (!resize || resize.pointerId !== event.pointerId) return;
-      setSpectrogramHeight(clamp(
-        resize.startHeight - (event.clientY - resize.startY),
-        MIN_SPECTROGRAM_HEIGHT,
-        resize.maximumHeight,
-      ));
-    };
-    /** Handles the up. */
-    const onUp = (event: PointerEvent) => {
-      if (resizeRef.current?.pointerId === event.pointerId) resizeRef.current = null;
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    /** Paints the current plot into its bounded canvas surface. */
-    const draw = () => {
-      const renderSpan = performanceDiagnostics.beginRender();
-      try {
-        const rect = canvas.getBoundingClientRect();
-        const dpr = boundedCanvasScale(rect.width, rect.height, window.devicePixelRatio || 1);
-        canvas.width = Math.floor(rect.width * dpr);
-        canvas.height = Math.floor(rect.height * dpr);
-        performanceDiagnostics.recordCanvasSurface(
-          "spectrogram",
-          { width: canvas.width, height: canvas.height },
-          { gpuSurfaceCopies: 2 },
-        );
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const width = rect.width;
-        const height = rect.height;
-        const plotLeft = SPECTROGRAM_PLOT_LEFT;
-        const plotRight = SPECTROGRAM_PLOT_RIGHT;
-        const plotTop = SPECTROGRAM_PLOT_TOP;
-        const plotBottom = SPECTROGRAM_PLOT_BOTTOM;
-        const plotWidth = Math.max(1, width - plotLeft - plotRight);
-        const plotHeight = Math.max(1, height - plotTop - plotBottom);
-        ctx.fillStyle = "#071216";
-        ctx.fillRect(0, 0, width, height);
-        ctx.fillStyle = "#02080a";
-        ctx.fillRect(plotLeft, plotTop, plotWidth, plotHeight);
-        const status = inputError || (!(sampleRate > 0)
-          ? "Spectrogram unavailable without a valid sample rate"
-          : !spectrum ? `Computing full-window Gabor wavelets · ${Math.round(progress * 100)}%…` : "");
-        if (status) {
-          ctx.fillStyle = "rgba(235,245,243,.6)";
-          ctx.font = "10px ui-monospace, monospace";
-          ctx.fillText(status, plotLeft + 8, plotTop + 16);
-          return;
-        }
-        if (!spectrum) return;
-        const imageWidth = Math.max(1, Math.ceil(plotWidth * dpr));
-        const imageHeight = Math.max(1, Math.ceil(plotHeight * dpr));
-        const rasterKey = [imageWidth, imageHeight, viewStart, viewDuration,
-          effectiveDisplayMinHz, effectiveDisplayMaxHz, colorLimit].join("|");
-        let raster = rasterCacheRef.current;
-        if (!raster || raster.spectrum !== spectrum || raster.key !== rasterKey) {
-          const imageCanvas = raster?.canvas ?? document.createElement("canvas");
-          imageCanvas.width = imageWidth;
-          imageCanvas.height = imageHeight;
-          const imageContext = imageCanvas.getContext("2d");
-          if (!imageContext) return;
-          const image = imageContext.createImageData(imageWidth, imageHeight);
-          rasterizeMatlabSpectrogram(image.data, imageWidth, imageHeight, spectrum,
-            viewStart, viewDuration, effectiveDisplayMinHz, effectiveDisplayMaxHz, colorLimit);
-          imageContext.putImageData(image, 0, 0);
-          raster = { spectrum, key: rasterKey, canvas: imageCanvas };
-          rasterCacheRef.current = raster;
-        }
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(raster.canvas, plotLeft, plotTop, plotWidth, plotHeight);
-        const analysisNote = spectrogramAnalysisNote(spectrum);
-        if (analysisNote) {
-          // Explicitly distinguish a time-binned, tiled overview from exact
-          // short-window output while retaining the shared absolute-time axis.
-          ctx.fillStyle = "rgba(235,245,243,.85)";
-          ctx.font = "10px ui-monospace, monospace";
-          ctx.textAlign = "left";
-          ctx.fillText(analysisNote, plotLeft + 8, plotTop + 16, Math.max(1, plotWidth - 16));
-        }
-
-        ctx.font = "9px ui-monospace, monospace";
-        ctx.lineWidth = 1;
-        ctx.textAlign = "right";
-        for (const frequency of spectrogramFrequencyTicks(effectiveDisplayMinHz, effectiveDisplayMaxHz)) {
-          const y = plotTop + plotHeight * (1 - (frequency - effectiveDisplayMinHz) / displayFrequencySpanHz);
-          ctx.strokeStyle = "rgba(255,255,255,.18)";
-          ctx.beginPath(); ctx.moveTo(plotLeft, y); ctx.lineTo(plotLeft + plotWidth, y); ctx.stroke();
-        }
-
-        ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(235,245,243,.62)";
-        [0, 0.5, 1].forEach((ratio) => {
-          const x = plotLeft + ratio * plotWidth;
-          ctx.textAlign = ratio === 0 ? "left" : ratio === 1 ? "right" : "center";
-          ctx.fillText(formatClock(viewStart + ratio * viewDuration, true), x, height - 6);
-        });
-
-        if (cursor >= viewStart && cursor <= viewStart + viewDuration) {
-          const ratio = clamp((cursor - viewStart) / Math.max(Number.EPSILON, viewDuration), 0, 1);
-          const x = plotLeft + ratio * plotWidth;
-          ctx.save();
-          ctx.strokeStyle = "rgba(255,255,255,.9)";
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath(); ctx.moveTo(x, plotTop); ctx.lineTo(x, plotTop + plotHeight); ctx.stroke();
-          ctx.restore();
-        }
-      } finally {
-        renderSpan.finish();
-      }
-    };
-    draw();
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-    return () => {
-      observer.disconnect();
-      performanceDiagnostics.removeCanvasSurface("spectrogram");
-    };
-  }, [colorLimit, cursor, displayFrequencySpanHz, effectiveDisplayMaxHz, effectiveDisplayMinHz, inputError, progress, sampleRate, spectrum, viewDuration, viewStart]);
-
-  /** Converts the pointer position into a fraction of the plot width. */
-  const plotRatio = (clientX: number, canvas: HTMLCanvasElement) => {
-    const rect = canvas.getBoundingClientRect();
-    return clamp(
-      (clientX - rect.left - SPECTROGRAM_PLOT_LEFT)
-        / Math.max(1, rect.width - SPECTROGRAM_PLOT_LEFT - SPECTROGRAM_PLOT_RIGHT),
-      0,
-      1,
-    );
-  };
-  /** Converts the pointer position into the displayed frequency. */
-  const frequencyFromPointer = (clientY: number, canvas: HTMLCanvasElement) => {
-    const rect = canvas.getBoundingClientRect();
-    const plotHeight = Math.max(1, rect.height - SPECTROGRAM_PLOT_TOP - SPECTROGRAM_PLOT_BOTTOM);
-    const ratioFromTop = clamp((clientY - rect.top - SPECTROGRAM_PLOT_TOP) / plotHeight, 0, 1);
-    return effectiveDisplayMinHz + (1 - ratioFromTop) * displayFrequencySpanHz;
-  };
-  /** Zooms the box from interaction. */
-  const zoomBoxFromInteraction = (
-    interaction: NonNullable<typeof interactionRef.current>,
-    canvas: HTMLCanvasElement,
-  ): SpectrogramZoomBox => {
-    const rect = canvas.getBoundingClientRect();
-    const minimumX = SPECTROGRAM_PLOT_LEFT;
-    const maximumX = Math.max(minimumX, rect.width - SPECTROGRAM_PLOT_RIGHT);
-    const minimumY = SPECTROGRAM_PLOT_TOP;
-    const maximumY = Math.max(minimumY, rect.height - SPECTROGRAM_PLOT_BOTTOM);
-    const startX = clamp(interaction.startX - rect.left, minimumX, maximumX);
-    const currentX = clamp(interaction.currentX - rect.left, minimumX, maximumX);
-    const startY = clamp(interaction.startY - rect.top, minimumY, maximumY);
-    const currentY = clamp(interaction.currentY - rect.top, minimumY, maximumY);
-    return {
-      left: Math.min(startX, currentX),
-      top: Math.min(startY, currentY),
-      width: Math.abs(currentX - startX),
-      height: Math.abs(currentY - startY),
-    };
-  };
-  /** Bounds the requested start time to the available recording interval. */
-  const boundedStart = (requested: number) => clamp(requested, 0, Math.max(0, sessionDuration - viewDuration));
-  /** Completes the interaction. */
-  const completeInteraction = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const interaction = interactionRef.current;
-    if (!interaction || interaction.pointerId !== event.pointerId) return;
-    interaction.currentX = event.clientX;
-    interaction.currentY = event.clientY;
-    interactionRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (interaction.tool === "box-zoom") {
-      const box = zoomBoxFromInteraction(interaction, event.currentTarget);
-      setZoomBox(null);
-      let timeRange: { start: number; end: number } | null = null;
-      let nextFrequencyRange: SpectrogramFrequencyRange | undefined;
-      if (box.width >= SPECTROGRAM_MINIMUM_DRAG_PX) {
-        const startTime = viewStart + plotRatio(interaction.startX, event.currentTarget) * viewDuration;
-        const endTime = viewStart + plotRatio(interaction.currentX, event.currentTarget) * viewDuration;
-        timeRange = { start: Math.min(startTime, endTime), end: Math.max(startTime, endTime) };
-      }
-      if (box.height >= SPECTROGRAM_MINIMUM_DRAG_PX) {
-        const startFrequency = frequencyFromPointer(interaction.startY, event.currentTarget);
-        const endFrequency = frequencyFromPointer(interaction.currentY, event.currentTarget);
-        const nextMinimumHz = Math.max(0, Math.min(startFrequency, endFrequency));
-        const nextMaximumHz = Math.min(maximumDisplayHz, Math.max(startFrequency, endFrequency));
-        if (nextMaximumHz - nextMinimumHz >= minimumDisplayHz) {
-          nextFrequencyRange = { min: nextMinimumHz, max: nextMaximumHz };
-        }
-      }
-      if (timeRange || nextFrequencyRange) {
-        // Both axes belong to one box gesture and therefore one undo entry.
-        onZoom(timeRange, nextFrequencyRange);
-        notifyTutorialAction("spectrogram-zoomed");
-      }
-      return;
-    }
-    const distance = interaction.currentX - interaction.startX;
-    const moved = Math.abs(distance) >= SPECTROGRAM_MINIMUM_DRAG_PX;
-    if (moved) {
-      onCommitStart(boundedStart(
-        interaction.originalViewStart
-        - (distance / Math.max(1, event.currentTarget.getBoundingClientRect().width - SPECTROGRAM_PLOT_LEFT - SPECTROGRAM_PLOT_RIGHT))
-          * viewDuration
-          * SPECTROGRAM_DRAG_PAN_SCALE,
-      ));
-    } else {
-      onCenter(viewStart + plotRatio(event.clientX, event.currentTarget) * viewDuration);
-    }
-    notifyTutorialAction("spectrogram-panned");
-  };
-
-  // Both toolbar copies share the plot's frequency, interaction, and color state.
-  const controls = (
-    <div className="spectrogram-toolbar" data-tutorial="spectrogram-controls" role="group" aria-label="Spectrogram controls">
-      <div className="spectrogram-modes" role="group" aria-label="Spectrogram interaction mode">
-        <button
-          type="button" data-tutorial="spectrogram-browse" aria-label="Browse spectrogram" aria-pressed={tool === "browse"}
-          onClick={() => { setTool("browse"); setZoomBox(null); notifyTutorialAction("spectrogram-browse"); }}
-          title={`Browse: click to center, hold and drag to pan · ${shortcutHint(controlBindings, "spectrogramBrowse")}`}
-        ><span>Browse</span><abbr aria-hidden="true">B</abbr></button>
-        <button
-          type="button" data-tutorial="spectrogram-zoom" aria-label="Box zoom spectrogram" aria-pressed={tool === "box-zoom"}
-          onClick={() => { setTool("box-zoom"); notifyTutorialAction("spectrogram-zoom-tool"); }}
-          title={`Box zoom: drag a time-frequency area to fit it to the view · ${shortcutHint(controlBindings, "spectrogramZoom")}`}
-        ><span>Box zoom</span><abbr aria-hidden="true">Z</abbr></button>
-      </div>
-      <button type="button" className="spectrogram-help" onClick={onHelp} aria-label="Open spectrogram tutorials" title="Spectrogram tutorials">?</button>
-      <div className="spectrogram-setting" role="group" aria-label="Displayed frequency range">
-        <span className="spectrogram-setting-label">Frequency</span>
-        <div className="spectrogram-stepper">
-          <button
-            type="button"
-            aria-label="Lower maximum displayed frequency"
-            disabled={displayFrequencySpanHz <= minimumDisplayHz}
-            onClick={() => { onFrequencyRangeChange({ min: effectiveDisplayMinHz, max: Math.max(effectiveDisplayMinHz + minimumDisplayHz, effectiveDisplayMaxHz - 10) }); notifyTutorialAction("spectrogram-adjusted"); }}
-            title="Show a narrower, lower-frequency range"
-          >−</button>
-          <output aria-live="polite">{formatSpectrogramFrequency(effectiveDisplayMinHz)}–{formatSpectrogramFrequency(effectiveDisplayMaxHz)} Hz</output>
-          <button
-            type="button"
-            aria-label="Raise maximum displayed frequency"
-            disabled={effectiveDisplayMaxHz >= maximumDisplayHz}
-            onClick={() => { onFrequencyRangeChange({ min: effectiveDisplayMinHz, max: Math.min(maximumDisplayHz, effectiveDisplayMaxHz + 10) }); notifyTutorialAction("spectrogram-adjusted"); }}
-            title="Show a wider frequency range"
-          >+</button>
-        </div>
-        <button
-          type="button"
-          aria-label="Reset displayed frequency range"
-          data-tutorial="spectrogram-reset"
-          onClick={() => {
-            onFrequencyRangeChange({ min: 0, max: maximumDisplayHz });
-            notifyTutorialAction("spectrogram-adjusted");
-          }}
-          title="Reset to the default frequency range"
-        >↺</button>
-      </div>
-      <div className="spectrogram-setting spectrogram-color-setting" role="group" aria-label="Wavelet Z-score color limits">
-        <span className="spectrogram-setting-label" title="Standard deviations from the pre-click log-power baseline">Z-score limits</span>
-        <div className="spectrogram-stepper">
-          <button
-            type="button" aria-label="Lower spectrogram color limits"
-            onClick={() => { setColorLimitShift((value) => clamp(value - 0.1, -6, 6)); notifyTutorialAction("spectrogram-adjusted"); }}
-            title={`Lower color limits for more contrast · ${shortcutHint(controlBindings, "spectrogramColorUp")}`}
-          >−</button>
-          <output aria-live="polite">{spectrum ? `±${Number(colorLimit.toPrecision(3))}` : "–"}</output>
-          <button
-            type="button" aria-label="Raise spectrogram color limits"
-            onClick={() => { setColorLimitShift((value) => clamp(value + 0.1, -6, 6)); notifyTutorialAction("spectrogram-adjusted"); }}
-            title={`Raise color limits for less contrast · ${shortcutHint(controlBindings, "spectrogramColorDown")}`}
-          >+</button>
-        </div>
-      </div>
-      {!!spectrum?.warnings.length && <details className="spectrogram-warnings">
-        <summary aria-label="Spectrogram calculation warnings">Warnings ({spectrum.warnings.length})</summary>
-        <div role="status">
-          {spectrum.warnings.map((warning) => <p key={warning}>{warning}</p>)}
-        </div>
-      </details>}
-      <span className="spectrogram-source-names" title={label}>{label}</span>
-    </div>
-  );
-
-  return <div ref={panelRef} className={`spectrogram-panel tool-${tool}`} style={{ height: spectrogramHeight }}>
-    {toolsHost && createPortal(<section className="view-spectrogram-controls" aria-label="Spectrogram viewing tools">{controls}</section>, toolsHost)}
-    <button
-      className="spectrogram-resize-handle"
-      type="button"
-      role="separator"
-      aria-label="Resize spectrogram"
-      aria-orientation="horizontal"
-      aria-valuemin={MIN_SPECTROGRAM_HEIGHT}
-      aria-valuemax={MAX_SPECTROGRAM_HEIGHT}
-      aria-valuenow={Math.round(spectrogramHeight)}
-      title="Drag up to enlarge; drag down to shrink the spectrogram"
-      onPointerDown={(event) => {
-        event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        resizeRef.current = {
-          pointerId: event.pointerId,
-          startY: event.clientY,
-          startHeight: spectrogramHeight,
-          maximumHeight: availableSpectrogramHeight(panelRef.current),
-        };
-      }}
-      onDoubleClick={() => {
-        const maximum = availableSpectrogramHeight(panelRef.current);
-        setSpectrogramHeight((height) => {
-          if (height >= maximum - 2) return clamp(previousHeightRef.current, MIN_SPECTROGRAM_HEIGHT, maximum);
-          previousHeightRef.current = height;
-          return maximum;
-        });
-      }}
-      onKeyDown={(event) => {
-        const action = shortcutAction(event, controlBindings, ["spectrogramResize"]);
-        if (!action) return;
-        event.preventDefault();
-        const adjustment = action === "spectrogramGrow" ? 20 : -20;
-        setSpectrogramHeight((height) => clamp(
-          height + adjustment,
-          MIN_SPECTROGRAM_HEIGHT,
-          availableSpectrogramHeight(panelRef.current),
-        ));
-      }}
-    />
-    <div className="spectrogram-label" title={`${label} · ${channelCount}-channel raw power average · MATLAB Gabor wavelets · ${spectrum ? `${spectrum.height} log-spaced analysis bins ${formatSpectrogramFrequency(spectrum.frequencies[0])}–${formatSpectrogramFrequency(spectrum.frequencies[spectrum.height - 1])} Hz` : "Up to 60 log-spaced analysis bins"} · true-Hz axis limited to Nyquist · pre-click log-power Z-score${spectrum ? ` · Analysis: ${spectrogramAnalysisRange(spectrum)}${spectrum.tiled ? " · overlapping tiles, time-bin averaged overview" : " · exact full-window transform"}` : ""}${spectrum?.warnings.length ? ` · ${spectrum.warnings.join(" · ")}` : ""}`}>
-      <strong>{channelCount > 1 ? `Average (${channelCount})` : label}</strong>
-      <div className="spectrogram-frequency-axis" aria-label="Frequency (Hz)" style={{ top: SPECTROGRAM_PLOT_TOP, bottom: SPECTROGRAM_PLOT_BOTTOM }}>
-        <span className="spectrogram-frequency-title">Frequency (Hz)</span>
-        {spectrogramFrequencyTicks(effectiveDisplayMinHz, effectiveDisplayMaxHz).map((frequency) =>
-          <span className="spectrogram-frequency-tick" key={frequency} style={{ top: `${100 * (1 - (frequency - effectiveDisplayMinHz) / displayFrequencySpanHz)}%` }}>{formatSpectrogramFrequency(frequency)}</span>)}
-      </div>
-    </div>
-    <div className="spectrogram-canvas-shell">
-      {controls}
-      <canvas
-        ref={ref}
-        data-tutorial="spectrogram-plot"
-        aria-busy={!spectrum && !inputError}
-        tabIndex={0}
-        role="img"
-        aria-label={`${label} MATLAB Gabor wavelet Z-score spectrogram. ${tool === "box-zoom" ? "Box zoom selected; drag a time-frequency area to zoom." : "Browse selected; click to center or drag to pan."}`}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          event.preventDefault();
-          event.currentTarget.focus();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          interactionRef.current = {
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            currentX: event.clientX,
-            currentY: event.clientY,
-            originalViewStart: viewStart,
-            tool,
-          };
-          setZoomBox(null);
-        }}
-        onPointerMove={(event) => {
-          const interaction = interactionRef.current;
-          if (!interaction || interaction.pointerId !== event.pointerId) return;
-          interaction.currentX = event.clientX;
-          interaction.currentY = event.clientY;
-          if (interaction.tool === "box-zoom") {
-            setZoomBox(zoomBoxFromInteraction(interaction, event.currentTarget));
-            return;
-          }
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (Math.abs(interaction.currentX - interaction.startX) < SPECTROGRAM_MINIMUM_DRAG_PX) return;
-          const next = interaction.originalViewStart
-            - ((interaction.currentX - interaction.startX) / Math.max(1, rect.width - SPECTROGRAM_PLOT_LEFT - SPECTROGRAM_PLOT_RIGHT))
-              * viewDuration
-              * SPECTROGRAM_DRAG_PAN_SCALE;
-          onPreviewStart(boundedStart(next));
-        }}
-        onPointerUp={completeInteraction}
-        onPointerCancel={(event) => {
-          const interaction = interactionRef.current;
-          if (!interaction || interaction.pointerId !== event.pointerId) return;
-          interactionRef.current = null;
-          setZoomBox(null);
-          if (interaction.tool === "browse") onCommitStart(interaction.originalViewStart);
-        }}
-        onKeyDown={(event) => {
-          if (matchesShortcut(event, controlBindings, "clear")) {
-            setTool("browse");
-            setZoomBox(null);
-            return;
-          }
-          const action = shortcutAction(event, controlBindings, ["spectrogram"]);
-          if (!action) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (action === "spectrogramLeft") onCommitStart(boundedStart(viewStart - viewDuration * 0.15));
-          else if (action === "spectrogramRight") onCommitStart(boundedStart(viewStart + viewDuration * 0.15));
-          else if (action === "spectrogramColorUp") setColorLimitShift((value) => clamp(value - 0.1, -6, 6));
-          else if (action === "spectrogramColorDown") setColorLimitShift((value) => clamp(value + 0.1, -6, 6));
-          else if (action === "spectrogramBrowse") { setTool("browse"); setZoomBox(null); }
-          else if (action === "spectrogramZoom") setTool("box-zoom");
-          if (action === "spectrogramBrowse") notifyTutorialAction("spectrogram-browse");
-          else if (action === "spectrogramZoom") notifyTutorialAction("spectrogram-zoom-tool");
-          else if (action === "spectrogramLeft" || action === "spectrogramRight") notifyTutorialAction("spectrogram-panned");
-          else notifyTutorialAction("spectrogram-adjusted");
-        }}
-      />
-      {zoomBox && <div className="spectrogram-zoom-box" aria-hidden="true" style={zoomBox} />}
-    </div>
-  </div>;
-}
-
-type FileStructureNode = { title: string; detail: string };
-
-/** Describes the container structure of the current recording format. */
-function fileStructureNodes(meta: RecordingMeta): FileStructureNode[] {
-  if (meta.format === "edf" || meta.format === "edf+") {
-    return [
-      { title: "Fixed header", detail: "Patient, recording, timing, version, and signal count fields" },
-      { title: "Per-signal headers", detail: `${meta.channelCount} display channel definitions with labels, units, ranges, and samples per record` },
-      { title: "Data records", detail: `${String(meta.details?.dataRecords ?? "Unknown")} record blocks · ${String(meta.details?.dataRecordDurationSec ?? "Unknown")} s each` },
-      { title: "Signal samples", detail: "Channel sample blocks are calibrated and streamed from the local file on demand" },
-      ...(meta.format === "edf+" ? [{ title: "EDF+ annotations", detail: `${String(meta.details?.annotationChannels ?? 0)} annotation channel(s) parsed separately from waveform signals` }] : []),
-    ];
-  }
-  if (meta.format === "mat-v5") {
-    return [
-      { title: "MATLAB v5 container", detail: "Named typed elements, matrices, strings, and optional compressed blocks" },
-      { title: "Selected signal matrix", detail: String(meta.details?.matrixName ?? "Largest numeric matrix") },
-      { title: "Matrix dimensions", detail: String(meta.details?.matrixDimensions ?? "Not reported") },
-      { title: "Viewer mapping", detail: `Matrix axis ${String(meta.details?.sampleAxis ?? "?")} is time · ${meta.channelCount} channel rows` },
-      { title: "Decoded samples", detail: "The selected matrix is decoded locally into channel-major numeric arrays" },
-    ];
-  }
-  if (meta.format === "mat-v7.3") {
-    return [
-      { title: "MATLAB v7.3 container", detail: "HDF5 groups, typed datasets, attributes, and MATLAB references" },
-      { title: "Selected signal dataset", detail: String(meta.details?.matrixName ?? "Largest numeric dataset") },
-      { title: "Dataset dimensions", detail: String(meta.details?.matrixDimensions ?? "Not reported") },
-      { title: "Viewer mapping", detail: `Dataset axis ${String(meta.details?.sampleAxis ?? "?")} is time · ${meta.channelCount} channel rows` },
-      { title: "File-backed samples", detail: "A dedicated worker reads bounded HDF5 time/channel slices without copying the complete matrix into memory" },
-    ];
-  }
-  if (meta.format === "raw-int16-le") {
-    return [
-      { title: "Headerless DAT stream", detail: "No embedded labels, timing, or calibration metadata" },
-      { title: "Sample frame", detail: `${meta.channelCount} interleaved channel values per time point` },
-      { title: "Value encoding", detail: "Signed 16-bit integers · little-endian byte order" },
-      { title: "Frame sequence", detail: `${String(meta.details?.totalSampleFrames ?? "Unknown")} sample frames mapped using confirmed companion metadata` },
-      { title: "Physical values", detail: meta.channelUnits.some((unit) => unit === "µV") ? "Raw counts are scaled into microvolts" : "Raw digital counts are retained without an assumed physical scale" },
-    ];
-  }
-  return [
-    { title: "Generated source", detail: "Deterministic in-browser signal source" },
-    { title: "Channel arrays", detail: `${meta.channelCount} generated channel streams` },
-    { title: "Samples", detail: "Samples are generated locally for the requested time window" },
-  ];
-}
-
-/** Formats the file detail label. */
-function formatFileDetailLabel(key: string) {
-  return key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (character) => character.toUpperCase());
-}
-
-/** Names a file’s source, companion, or error role in the inventory. */
-function uploadedFileRoleLabel(file: UploadedFileRecord) {
-  if (file.status === "primary") return "SOURCE";
-  if (file.status === "error") return "ERROR";
-  if (file.role === "recording-companion") return "SIGNAL PART";
-  return file.role.toUpperCase();
-}
-
-/** Displays selected source and companion files with their interpretation status. */
-function UploadedFilesPanel({ bundle, compact = false }: { bundle: BidsCompanionBundle; compact?: boolean }) {
-  const inventoryDetails = useMemo(() => compact
-    ? bundle.files.map(file => `${file.path} · ${formatByteCount(file.size)} · ${file.status} · ${file.detail}`).join("\n")
-    : "", [bundle.files, compact]);
-  const applied = bundle.files.filter((file) => file.status === "applied").length;
-  const errors = bundle.files.filter((file) => file.status === "error").length;
-  const visibleFiles = bundle.files.slice(0, compact ? 120 : 500);
-  if (!bundle.files.length) return null;
-  if (compact) return <section className="uploaded-files-compact" aria-label="Uploaded files"
-    title={inventoryDetails}>
-    <div><strong>Loaded files: {bundle.files.length}</strong><span>{applied} applied · {errors} errors</span></div>
-    <small>{bundle.metadataSources.length} metadata sources · {bundle.tables.length} tables · {bundle.events.length} events</small>
-  </section>;
-  return <section className={`${compact ? "general-info-section " : "file-analysis-card "}uploaded-files-card`}>
-    <header>
-      {compact
-        ? <><h3>Uploaded files</h3><span>{bundle.files.length} TOTAL</span></>
-        : <><div><span>LOCAL FILE INVENTORY</span><h2>Uploaded files</h2></div><small>{applied} applied · {errors} errors · {bundle.files.length} total</small></>}
-    </header>
-    <div className="uploaded-file-summary"><span>{bundle.metadataSources.length} metadata source{bundle.metadataSources.length === 1 ? "" : "s"}</span><span>{bundle.tables.length} table{bundle.tables.length === 1 ? "" : "s"}</span><span>{bundle.events.length} event{bundle.events.length === 1 ? "" : "s"}</span></div>
-    <div className="uploaded-file-list">
-      {visibleFiles.map((file) => <article className={file.status} key={file.key}>
-        <i>{uploadedFileRoleLabel(file)}</i>
-        <span><strong title={file.path}>{file.path}</strong><small>{formatByteCount(file.size)} · {file.detail}</small></span>
-        <b aria-label={file.status}>{file.status === "primary" ? "●" : file.status === "applied" ? "✓" : file.status === "error" ? "!" : "·"}</b>
-      </article>)}
-    </div>
-    {visibleFiles.length < bundle.files.length && <p className="uploaded-file-limit">Showing the first {visibleFiles.length.toLocaleString()} files; all {bundle.files.length.toLocaleString()} remain catalogued in this session.</p>}
-  </section>;
-}
-
-/** Displays source metadata and format-specific structure without reading new waveform samples. */
-function FileStructurePanel({
-  meta,
-  companionBundle,
-  selectedChannels,
-  recordingType,
-  verifyingSource,
-  sourceHash,
-}: {
-  meta: RecordingMeta;
-  companionBundle: BidsCompanionBundle;
-  selectedChannels: Set<number>;
-  recordingType: string;
-  verifyingSource: boolean;
-  sourceHash: string;
-}) {
-  const [channelQuery, setChannelQuery] = useState("");
-  const normalizedQuery = channelQuery.trim().toLowerCase();
-  const recommendedChannels = new Set(meta.recommendedDisplayChannels ?? []);
-  const channelRows = meta.channelLabels.map((label, index) => ({
-    index,
-    label,
-    unit: meta.channelUnits[index] || "a.u.",
-    sampleRate: meta.sampleRates[index] || meta.sampleRate,
-  })).filter((channel) => !normalizedQuery
-    || channel.label.toLowerCase().includes(normalizedQuery)
-    || channel.unit.toLowerCase().includes(normalizedQuery)
-    || String(channel.sampleRate).includes(normalizedQuery));
-  const sampleRates = [...new Set(meta.sampleRates.filter((rate) => Number.isFinite(rate) && rate > 0))];
-  const units = [...new Set(meta.channelUnits.filter(Boolean))];
-  const approximateValues = meta.sampleRates.reduce((sum, rate) => sum + Math.floor(meta.durationSec * rate), 0);
-  const profile = sourceReadProfile(meta.format, true);
-  const structure = fileStructureNodes(meta);
-  const details = Object.entries(meta.details ?? {});
-  const notices = [
-    ...meta.warnings.map((text) => ({ kind: "warning", text })),
-    ...(meta.assumptions ?? []).map((text) => ({ kind: "assumption", text })),
-  ];
-  const integrity = verifyingSource ? "Opening recording" : sourceHash ? "Ready" : "Metadata parsed";
-
-  return <section className="file-structure-panel" aria-label="File structure analysis">
-    <header className="file-structure-heading">
-      <div><span>FILE STRUCTURE ANALYSIS</span><h1 title={meta.name}>{meta.name}</h1><p>Parsed information and the detected organization of this recording. Use the small structure button in the tab to return to the waveform.</p></div>
-      <span className={`file-integrity-status ${sourceHash ? "verified" : ""}`}><i />{integrity}</span>
-    </header>
-
-    <div className="file-summary-grid">
-      <article><span>Format</span><strong>{meta.format.replace("raw-int16-le", "DAT").toUpperCase()}</strong><small>{recordingType}</small></article>
-      <article><span>File size</span><strong>{formatByteCount(meta.byteLength)}</strong><small>{profile.origin}</small></article>
-      <article><span>Duration</span><strong>{formatClock(meta.durationSec)}</strong><small>{meta.durationSec.toLocaleString()} seconds</small></article>
-      <article><span>Channels</span><strong>{meta.channelCount.toLocaleString()}</strong><small>{selectedChannels.size} currently shown</small></article>
-      <article><span>Sample rates</span><strong>{sampleRates.length === 1 ? `${sampleRates[0].toLocaleString()} Hz` : `${sampleRates.length} rates`}</strong><small>{sampleRates.length > 1 ? sampleRates.map((rate) => `${rate.toLocaleString()} Hz`).join(" · ") : "Uniform timing"}</small></article>
-      <article><span>Signal values</span><strong>{approximateValues.toLocaleString()}</strong><small>Approximate decoded values</small></article>
-    </div>
-
-    <div className="file-analysis-grid">
-      <section className="file-analysis-card structure-map-card">
-        <header><div><span>DETECTED LAYOUT</span><h2>How the file is organized</h2></div><small>{profile.access}</small></header>
-        <div className="file-structure-map">{structure.map((node, index) => <article key={node.title}><span>{String(index + 1).padStart(2, "0")}</span><i /><div><strong>{node.title}</strong><p>{node.detail}</p></div></article>)}</div>
-        <p className="file-read-note">{profile.detail} Recording data stays on this device.</p>
-      </section>
-
-      <section className="file-analysis-card metadata-card">
-        <header><div><span>EMBEDDED METADATA</span><h2>File information</h2></div><small>{details.length + 4} parsed fields</small></header>
-        <dl>
-          <div><dt>Patient identifier</dt><dd>{meta.patientId || "Not provided"}</dd></div>
-          <div><dt>Recording identifier</dt><dd>{meta.recordingId || "Not provided"}</dd></div>
-          <div><dt>Start time</dt><dd>{formatSessionStart(meta.startedAt)}</dd></div>
-          <div><dt>Units present</dt><dd>{units.length ? units.join(" · ") : "Not provided"}</dd></div>
-          {details.map(([key, value]) => <div key={key}><dt>{formatFileDetailLabel(key)}</dt><dd>{typeof value === "boolean" ? value ? "Yes" : "No" : String(value)}</dd></div>)}
-        </dl>
-      </section>
-    </div>
-
-    <section className="file-analysis-card channel-analysis-card">
-      <header><div><span>CHANNEL DIRECTORY</span><h2>Channel information</h2></div><label><span>Filter</span><input value={channelQuery} onChange={(event) => setChannelQuery(event.target.value)} placeholder="Label, rate, or unit…" aria-label="Filter file channels" /></label></header>
-      <div className="channel-table-summary"><span>{channelRows.length} of {meta.channelCount} channels</span><span>{recommendedChannels.size} initially recommended</span></div>
-      <div className="file-channel-table" role="region" aria-label="Parsed channel information" tabIndex={0}>
-        <table>
-          <thead><tr><th>#</th><th>Source label</th><th>Sample rate</th><th>Approx. samples</th><th>Unit</th><th>Viewer status</th></tr></thead>
-          <tbody>{channelRows.map((channel) => <tr key={`${channel.index}-${channel.label}`}>
-            <td>{channel.index + 1}</td><td><strong>{channel.label}</strong></td><td>{channel.sampleRate.toLocaleString()} Hz</td><td>{Math.floor(meta.durationSec * channel.sampleRate).toLocaleString()}</td><td>{channel.unit}</td><td><span className={selectedChannels.has(channel.index) ? "shown" : recommendedChannels.has(channel.index) ? "recommended" : "available"}>{selectedChannels.has(channel.index) ? "Shown" : recommendedChannels.has(channel.index) ? "Recommended" : "Available"}</span></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-    </section>
-
-    <section className="file-analysis-card source-notices-card">
-      <header><div><span>PARSER NOTES</span><h2>Warnings and assumptions</h2></div><small>{notices.length} item{notices.length === 1 ? "" : "s"}</small></header>
-      {notices.length ? <div>{notices.map((notice, index) => <article className={notice.kind} key={`${notice.kind}-${index}`}><i>{notice.kind === "warning" ? "!" : "i"}</i><p>{notice.text}</p></article>)}</div> : <div className="file-analysis-clean"><span>✓</span><p>No parser warnings or structural assumptions were reported.</p></div>}
-    </section>
-
-    <UploadedFilesPanel bundle={companionBundle} />
-  </section>;
-}
-
-/** Displays the selected waveform point or range and its associated labels. */
-function GeneralInfoPanel({
-  meta,
-  display,
-  annotations,
-  focusedChannel,
-  cursorTime,
-  cursorReadout,
-  inspectionRange,
-  selection,
-  channelSelectionActive,
-  timebase,
-  hasRecording,
-}: {
-  meta: RecordingMeta;
-  display: DisplayWindow;
-  annotations: Annotation[];
-  focusedChannel: number;
-  cursorTime: number;
-  cursorReadout: CursorReadout;
-  inspectionRange: InspectionBox | null;
-  selection: { start: number; end: number } | null;
-  channelSelectionActive: boolean;
-  timebase: number;
-  hasRecording: boolean;
-}) {
-  const waveformRange = inspectionRange ?? selection;
-  const hasWaveformSelection = Boolean(waveformRange || channelSelectionActive);
-  const rangeStart = waveformRange ? Math.min(waveformRange.start, waveformRange.end) : cursorTime;
-  const rangeEnd = waveformRange ? Math.max(waveformRange.start, waveformRange.end) : cursorTime;
-  const duration = rangeEnd - rangeStart;
-  const isArea = inspectionRange?.dragged ?? Boolean(selection && selection.end > selection.start);
-  const displayLabel = formatDisplayChannelLabel(display.labels[focusedChannel] ?? "—");
-  const selectedChannelLabels = inspectionRange?.channelLabels.length
-    ? inspectionRange.channelLabels.map(formatDisplayChannelLabel)
-    : [displayLabel];
-  const sampleRate = sourceRateForDisplayRow(display, meta, focusedChannel);
-  const pointTolerance = Math.max(sampleRate > 0 ? 1 / sampleRate : 0, timebase * 0.005);
-  const relatedAnnotations = hasWaveformSelection ? annotations.filter((annotation) => {
-    const geometry = annotationGeometry(annotation);
-    if (geometry === "session") return true;
-    if (geometry === "point") {
-      return annotation.start >= rangeStart - pointTolerance && annotation.start <= rangeEnd + pointTolerance;
-    }
-    return annotation.start <= rangeEnd && annotation.end >= rangeStart;
-  }).sort((left, right) => Math.abs(left.start - rangeStart) - Math.abs(right.start - rangeStart)).slice(0, 6) : [];
-
-  return <section className="general-info-panel" aria-label="General waveform information">
-    <header className="general-info-heading"><h3>Clicked point / selection</h3></header>
-
-    {!hasRecording ? <div className="general-info-empty"><p>No recording loaded.</p></div> : !hasWaveformSelection ? <div className="general-info-empty ready"><p>Click the recording to inspect a point or selection.</p></div> : <>
-      <section className="general-info-section">
-        <header><h3>Selection</h3><span>{inspectionRange?.dragged ? "ZOOMED RANGE" : isArea ? "SELECTED RANGE" : "POINT"}</span></header>
-        <dl>
-          <div><dt>Start</dt><dd>{formatClock(rangeStart, true)}</dd></div>
-          <div><dt>End</dt><dd>{isArea ? formatClock(rangeEnd, true) : "Same point"}</dd></div>
-          <div><dt>Duration</dt><dd>{isArea ? `${duration.toFixed(duration < 1 ? 3 : 2)} s` : "Instant"}</dd></div>
-          <div><dt>Channel span</dt><dd title={selectedChannelLabels.join(", ")}>{selectedChannelLabels.length === 1 ? selectedChannelLabels[0] : `${selectedChannelLabels[0]}–${selectedChannelLabels[selectedChannelLabels.length - 1]} (${selectedChannelLabels.length})`}</dd></div>
-          <div><dt>{cursorReadout.kind === "range" ? "Overview amplitude range" : "Pointer amplitude"}</dt><dd title={formatCursorAmplitude(cursorReadout)}>{formatCursorAmplitude(cursorReadout)}</dd></div>
-          <div><dt>{cursorReadout.kind === "range" ? "Bucket interval" : "Sample"}</dt><dd title={formatCursorSample(cursorReadout)}>{formatCursorSample(cursorReadout)}</dd></div>
-        </dl>
-      </section>
-
-      <section className="general-info-section nearby-labels">
-        <header><h3>{isArea ? "Labels in selection" : "Labels at clicked point"}</h3><span>{relatedAnnotations.length}</span></header>
-        {relatedAnnotations.length ? <div>{relatedAnnotations.map((annotation) => {
-          const label = annotationLabel(annotation);
-          const point = annotationGeometry(annotation) === "point";
-          return <article key={annotation.id} title={`${label?.name ?? annotation.labelId} · ${point ? formatClock(annotation.start, true) : `${formatClock(annotation.start, true)}–${formatClock(annotation.end, true)}`}`} style={{ "--label-color": label?.color ?? "#6f8990" } as React.CSSProperties}><i /><span><strong>{label?.name ?? annotation.labelId}</strong><small>{point ? formatClock(annotation.start, true) : `${formatClock(annotation.start, true)}–${formatClock(annotation.end, true)}`}</small></span></article>;
-        })}</div> : <p>No labels overlap this {isArea ? "area" : "point"}.</p>}
-      </section>
-    </>}
-  </section>;
-}
-
-/** Displays annotations on a session timeline and opens selected entries for review. */
-function SessionMap({
-  meta,
-  annotations,
-  onClose,
-  onOpenAnnotation,
-}: {
-  meta: RecordingMeta;
-  annotations: Annotation[];
-  onClose: () => void;
-  onOpenAnnotation: (annotation: Annotation) => void;
-}) {
-  const [hovered, setHovered] = useState<{ kind: "annotation"; item: Annotation } | null>(null);
-  const [selected, setSelected] = useState<{ kind: "annotation"; item: Annotation } | null>(null);
-  const inspected = hovered ?? selected;
-  const rows: Array<{ id: string; label: string; matches: (annotation: Annotation) => boolean }> = [
-    { id: "session", label: "Entire-session context",
-    /** Checks whether the supplied values satisfy the matching rule. */
-    matches: (item) => item.track === "context" && annotationGeometry(item) === "session" },
-    { id: "context", label: "Context labels",
-    /** Checks whether the supplied values satisfy the matching rule. */
-    matches: (item) => item.track === "context" && annotationGeometry(item) !== "session" },
-    { id: "windowed", label: "ePhys window labels",
-    /** Checks whether the supplied values satisfy the matching rule. */
-    matches: (item) => item.track === "windowed" },
-    { id: "instance", label: "ePhys instance labels",
-    /** Checks whether the supplied values satisfy the matching rule. */
-    matches: (item) => item.track === "instance" },
-  ];
-  return <div className="modal-backdrop map-backdrop"><div className="session-map-modal" role="dialog" aria-modal="true" aria-label="Session map" tabIndex={-1}>
-    <header><div><span className="modal-eyebrow">MODEL-READY SESSION MAP</span><h2>{patientLabel(meta)} <i>/</i> {recordingLabel(meta)}</h2><p>{meta.channelLabels.length} channels · {formatClock(meta.durationSec)} · {primarySampleRate(meta)} Hz</p></div><button onClick={onClose} aria-label="Close session map">×</button></header>
-    <div className="session-map-tab-panel">
-      <div className="map-equation"><span>entire-session context</span><b>＋</b><span>context labels</span><b>＋</b><span>ePhys window labels</span><b>＋</b><span>ePhys instance labels</span><b>→</b><strong>training data</strong></div>
-      <div className={`map-inspection ${inspected ? "active" : ""}`}>
-      {inspected?.kind === "annotation" ? <>
-        <i style={{ background: LABEL_BY_ID.get(inspected.item.labelId)?.color }} />
-        <div><strong>{annotationLabel(inspected.item)?.name ?? inspected.item.labelId}</strong><span>{annotationGeometry(inspected.item) === "point" ? formatClock(inspected.item.start, true) : `${formatClock(inspected.item.start, true)} → ${formatClock(inspected.item.end, true)}`} · {inspected.item.status} · {inspected.item.reviewer || "reviewer unset"}</span></div>
-        <button onClick={() => onOpenAnnotation(inspected.item)}>Open in viewer</button>
-      </> : <><div><strong>Explore the map</strong><span>Hover for details. Click an item to keep its details here.</span></div></>}
-      </div>
-      <div className="map-timeline">
-      <div className="map-ruler">{[0, .25, .5, .75, 1].map((fraction) => <span key={fraction} style={{ left: `${fraction * 100}%` }}>{formatClock(meta.durationSec * fraction)}</span>)}</div>
-      {rows.map((row) => {
-        const rowAnnotations = annotations.filter(row.matches);
-        const laneLayout = assignAnnotationLanes(rowAnnotations);
-        const annotationLaneCount = Math.min(8, laneLayout.laneCount);
-        const rowHeight = 12 + annotationLaneCount * 29;
-        return <div className={`map-row ${row.id}`} key={row.id} style={{ minHeight: rowHeight }}><strong>{row.label}</strong><div style={{ minHeight: rowHeight }}>{rowAnnotations.map((item) => {
-          const label = annotationLabel(item);
-          if (!label) return null;
-          const point = annotationGeometry(item) === "point";
-          const payload = { kind: "annotation" as const, item };
-          const lane = Math.min(laneLayout.lanes.get(item.id) ?? 0, annotationLaneCount - 1);
-          return <button key={item.id} className={point ? "map-instance" : ""} aria-label={`${label.name} at ${formatClock(item.start, true)}`} title={`${label.name} · ${formatClock(item.start, true)}${point ? "" : `–${formatClock(item.end, true)}`}`} style={{ top: 6 + lane * 29, left: `${(item.start / meta.durationSec) * 100}%`, width: `${point ? .2 : Math.max(.35, ((item.end - item.start) / meta.durationSec) * 100)}%`, background: label.color }} onMouseEnter={() => setHovered(payload)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(payload)} onBlur={() => setHovered(null)} onClick={() => setSelected(payload)}>{point ? "" : label.short}</button>;
-        })}</div></div>;
-      })}
-      </div>
-    </div>
-    <footer><div className="geometry-legend"><span><i className="duration" />Duration</span><span><i className="point" />Single moment</span></div><button className="button primary" onClick={onClose}>Return to review</button></footer>
-  </div></div>;
 }

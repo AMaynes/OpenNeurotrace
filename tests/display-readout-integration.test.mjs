@@ -1,6 +1,6 @@
 /*
 Purpose: Execute the real cursor/readout JSX against exact samples and overview buckets.
-File Dependencies: app/cursor-readout.ts, app/eeg-core.ts, app/page.tsx, app/playback.ts.
+File Dependencies: app/cursor-readout.ts, app/eeg-core.ts, app/page.tsx, app/playback.ts, app/recording-info-panels.tsx, app/workspace-readout.ts.
 */
 
 
@@ -13,7 +13,11 @@ import { formatClock, formatDisplayChannelLabel } from "../app/eeg-core.ts";
 import { playbackWindowReady } from "../app/playback.ts";
 import { readCursorReadout } from "../app/cursor-readout.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/recording-info-panels.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-readout.ts", import.meta.url), "utf8")
+].join("\n");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const functions = new Map();
 const variables = new Map();
@@ -21,6 +25,7 @@ const calls = [];
 const publishedDisplays = [];
 let footer;
 let rowRenderer;
+/** Indexes production syntax nodes used by the harness. */
 function collect(node) {
   if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
@@ -42,26 +47,30 @@ collect(syntax);
 assert.ok(footer);
 assert.ok(rowRenderer);
 const require = createRequire(import.meta.url);
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(code, expression, env = {}) {
   const javascript = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   return new Function("require", "exports", ...Object.keys(env), `${javascript}\nreturn ${expression};`)(require, {}, ...Object.values(env));
 }
+/** Flattens rendered React children to their visible text. */
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join("");
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
   return tree?.props ? text(tree.props.children) : "";
 }
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
 const formatters = evaluate(["formatAmplitude", "formatCursorAmplitude", "formatCursorSample", "sourceRateForDisplayRow", "primarySampleRate"]
-  .map((name) => functions.get(name).getText(syntax)).join("\n"),
+  .map((name) => functions.get(name).getText(syntax).replace(/^export /, "")).join("\n"),
 "({ formatAmplitude, formatCursorAmplitude, formatCursorSample, sourceRateForDisplayRow })", { formatClock });
 
+/** Creates a prepared-signal fixture with overridable timing and provenance. */
 function display(overrides = {}) {
   return { settingsKey: JSON.stringify(["test-recording", "referential", { enabled: false }, [0]]),
     viewStart: 10, viewDuration: 1,
@@ -71,6 +80,7 @@ function display(overrides = {}) {
     envelopes: [{ minima: new Float32Array([0]), maxima: new Float32Array([100]),
       gaps: new Uint8Array(1), startSec: 10, bucketDurationSec: 1 }], ...overrides };
 }
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(overrides = {}) {
   const env = {
     ...formatters, formatClock, formatDisplayChannelLabel, readCursorReadout, playbackWindowReady,
@@ -95,7 +105,7 @@ function harness(overrides = {}) {
         focusedChannel: 0, annotations: [], inspectionRange: null, selection: null, channelSelectionActive: true,
         montage: "referential", viewStart: 10, timebase: 1, hasRecording: true, companionBundle: {},
         meta: { channelLabels: ["LA1"], sampleRates: [4], durationSec: 20, format: "edf" } };
-      return evaluate(functions.get("GeneralInfoPanel").getText(syntax), "GeneralInfoPanel(props)", {
+      return evaluate(functions.get("GeneralInfoPanel").getText(syntax).replace(/^export /, ""), "GeneralInfoPanel(props)", {
         ...formatters, formatClock, formatDisplayChannelLabel, props, UploadedFilesPanel: () => null,
       });
     },

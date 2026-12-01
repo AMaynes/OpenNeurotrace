@@ -9,10 +9,12 @@ import test from "node:test";
 import { createMatlabFileReader } from "../app/matlab-file-reader.ts";
 import { RawDatSource, EDFSource } from "../app/eeg-core.ts";
 
+/** Creates a calibrated synthetic DAT source for the file-reader tests. */
 async function rawSource() {
   return RawDatSource.create(new File([new Int16Array(400)], "synthetic.dat"), { sampleRate: 200, channelCount: 2 });
 }
 
+/** Creates worker doubles whose requests and disposal are observable. */
 function fakeWorkers() {
   const original = globalThis.Worker;
   const workers = [];

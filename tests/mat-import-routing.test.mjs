@@ -13,6 +13,7 @@ import { mergeSelectedFiles } from "../app/bids-companions.ts";
 import { findMatDatCompanion, legacyMetadataIssue, MatDatImportError, pendingFilesForSelection, resolveMatDatImport } from "../app/mat-import.ts";
 import { legacyMatFile, standaloneMatFile } from "./fixtures/legacy-mat.mjs";
 
+/** Creates a local-looking synthetic DAT file for import routing. */
 function datFile(name = "synthetic.dat", channelCount = 157) {
   const bytes = Buffer.alloc(channelCount * 4 * 2);
   for (let frame = 0; frame < 4; frame += 1) {

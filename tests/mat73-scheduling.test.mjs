@@ -19,6 +19,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const sampleValue = (sample, channel) => sample === 333 ? Number.NaN : sample % 37 - 18 + channel * 5;
 
+/** Models worker messages and lifecycle for the HDF5 scheduling tests. */
 async function workerHarness(valuesAt = sampleValue) {
   const tasks = [];
   const messages = [];

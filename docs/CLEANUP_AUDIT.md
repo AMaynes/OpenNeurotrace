@@ -44,10 +44,16 @@ Local browser, 1280×720. Baseline: November 24, 2026. After: November 25, 2026.
 | Settings | [Before](screenshots/browser/before-settings.jpg) | [After](screenshots/browser/after-settings.jpg) |
 | Save prompt | [Before](screenshots/browser/before-save.jpg) | [After](screenshots/browser/after-save.jpg) |
 
-## Explicit limits and guide exceptions
+## Workspace follow-up
 
-This is a verified cleanup pass, not a claim that every line now satisfies every literal rule. JSON/binary/generated/vendor formats do not receive source comments. Test descriptions and small inline callbacks retain their surrounding context rather than mechanically duplicated sentences; the source checker enforces headers/dependencies and named-function comments outside tests. The remaining callback/helper review is open in TODO.
+The December 1 follow-up starts at `ad901cc`, after the latest MAT and directory import changes. Waveform painting and sizing, spectrogram loading and rendering, recording details, and Session Map moved into their own modules. The workspace still owns the state shared by session switches, import, and annotation. The moved effects are called in the same positions.
 
-The large Home coordinator remains; extracting its state/effects without broader interaction checks would put ordering and cancellation at risk. Type models include complete declared signatures and member visibility; diagram panels summarize type references, while exact declarations carry complex unions and optional members. Implicitly inferred types are not invented. Cross-panel runtime ownership/cardinality is documented only where established, not guessed from a type name.
+Source comparisons verified 69 moved declarations and 457 workspace statements, including the effect bodies and hook order. Effect dependency arrays now name the stable refs and state setters passed to the hooks. The baseline and follow-up each passed all 985 tests. In the local browser, a synthetic 23-channel EDF opened successfully, switched between recorded and average reference, displayed a full 20-second spectrogram, showed the Info panels, and restored the waveform and spectrogram after switching tabs. The browser reported no console errors during those checks.
+
+The source checker now requires comments on declared test helpers as well as named application functions. The follow-up documented 213 test helpers and the workspace lifecycle effects. Simple inline callbacks and test doubles use their enclosing code for context. This still differs from the guide's literal requirement for a separate sentence above every inline function. JSON, binary assets, generated output, and vendored code retain their required formats.
+
+## Verification limits
+
+Type model panels summarize references. Linked declarations carry unions, optional fields, and member visibility. The models include ownership and cardinality only where the code establishes them.
 
 Actual MATLAB-runtime output, protected-data end-to-end parity, all tutorials/error states, mobile/accessibility workflows, the macOS launcher, and live Cloudflare deployment were not exhaustively verified. No cleanup speed benchmark has been run. Existing behavioral limitations are recorded separately rather than silently fixed during a behavior-preserving cleanup.

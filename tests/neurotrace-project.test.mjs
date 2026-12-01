@@ -21,6 +21,7 @@ import {
 
 const decoder = new TextDecoder();
 
+/** Reads the stored archive entries for export round-trip assertions. */
 async function storedZipEntries(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const entries = new Map();

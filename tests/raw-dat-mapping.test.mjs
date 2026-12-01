@@ -13,12 +13,14 @@ import { describeRawDatLayout, parseRawDatChannelNames } from "../app/raw-dat-ma
 
 // Minimal Level-5 fixtures exercise the PI's nested struct contract without patient data.
 const join = (...parts) => Buffer.concat(parts);
+/** Wraps a payload in a MAT v5 element tag with the required padding. */
 function tag(type, bytes) {
   const header = Buffer.alloc(8);
   header.writeUInt32LE(type, 0);
   header.writeUInt32LE(bytes.length, 4);
   return join(header, bytes, Buffer.alloc((8 - bytes.length % 8) % 8));
 }
+/** Builds a MAT v5 matrix element with declared dimensions and name. */
 function matrix(name, kind, dimensions, ...fields) {
   const flags = Buffer.alloc(8);
   flags.writeUInt32LE(kind);
@@ -26,14 +28,17 @@ function matrix(name, kind, dimensions, ...fields) {
   dimensions.forEach((value, index) => dims.writeInt32LE(value, index * 4));
   return tag(14, join(tag(6, flags), tag(5, dims), tag(1, Buffer.from(name)), ...fields));
 }
+/** Encodes numeric values as a MATLAB matrix fixture. */
 function numeric(values) {
   const bytes = Buffer.alloc(values.length * 8);
   values.forEach((value, index) => bytes.writeDoubleLE(value, index * 8));
   return matrix("", 6, [1, values.length], tag(9, bytes));
 }
+/** Encodes a MATLAB character matrix for a text fixture. */
 function string(value) {
   return matrix("", 4, [1, value.length], tag(4, Buffer.from(value, "utf16le")));
 }
+/** Encodes named MATLAB struct fields and their values. */
 function struct(name, entries) {
   const keys = Object.keys(entries[0]);
   const width = Math.max(...keys.map((key) => key.length)) + 1;
@@ -44,6 +49,7 @@ function struct(name, entries) {
   return matrix(name, 2, [1, entries.length], tag(5, length), tag(1, names),
     ...entries.flatMap((entry) => keys.map((key) => entry[key])));
 }
+/** Creates MATLAB session metadata for the DAT mapping fixture. */
 function sessionMat({ rate = [128], count = [3], labels = ["LA1", "LA2", "RA1"], compressed = false } = {}) {
   const session = struct("sessionInfo", [{
     sFile: struct("", [{ header: struct("", [{ sample_rate: numeric(rate), num_channels: numeric(count) }]) }]),

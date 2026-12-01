@@ -13,6 +13,7 @@ import { filterMatlabDisplayTrace } from '../app/matlab-display-processing.ts';
 import { buildMontage, detectRawSynchronizedFlatlines } from '../app/eeg-core.ts';
 import { detectMatlabTileFlatlines, createMatlabRawFlatlineDetector } from '../app/matlab-raw-flatlines.ts';
 
+/** Creates a source whose recorded reads make cache reuse observable. */
 function fixture(rate = 200) {
   const labels = ['LA1', 'LA2', 'LA3'];
   const arrays = labels.map((_, ch) => Float64Array.from({ length: Math.floor(400 * rate) }, (_, i) =>
@@ -34,6 +35,7 @@ const options = { fallbackToMainThread: true, maxChunkDurationSec: 8 };
 const request = (source, startSec = 1.003, durationSec = 300, montage = 'referential', pixelWidth = 100) =>
   ({ source, startSec, durationSec, montage, pixelWidth, channelIndices: [2, 0, 1] });
 
+/** Compares prepared tiles with the corresponding expected samples. */
 function verify(source, req, result) {
   const rate = source.meta.sampleRates[0], first = Math.floor(req.startSec * rate);
   const count = Math.max(0, Math.min(Math.floor(req.durationSec * rate), source.arrays[0].length - first));

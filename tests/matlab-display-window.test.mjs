@@ -12,6 +12,7 @@ import { filterMatlabDisplayTrace, matlabDisplayDecimationFactor } from "../app/
 import { buildMontage, detectRawSynchronizedFlatlines, isObviousAuxiliaryChannel, RawDatSource } from "../app/eeg-core.ts";
 import { buildRawDatFileWindow } from "../app/file-window.ts";
 
+/** Supplies a controllable in-memory signal reader for display tests. */
 function fakeSource({ labels = ["LA1", "LA2", "LA3"], rates = [200, 200, 200], duration = 70 } = {}) {
   const arrays = rates.map((rate, ch) => Float64Array.from({ length: Math.floor(duration * rate) }, (_, i) =>
     50 * Math.sin(2 * Math.PI * 7 * i / rate) + 3 * Math.cos(2 * Math.PI * 43 * i / rate) + ch * 0.125 + i / 50000));
@@ -35,6 +36,7 @@ function fakeSource({ labels = ["LA1", "LA2", "LA3"], rates = [200, 200, 200], d
 
 const testOptions = { fallbackToMainThread: true, maxChunkDurationSec: 0.071, maxChunkBytes: 4096 };
 
+/** Computes the reference output from the synthetic source before envelope reduction. */
 function expectedSignals(source, start, duration, width, indices) {
   return indices.map((ch) => {
     const fs = source.meta.sampleRates[ch];
@@ -44,6 +46,7 @@ function expectedSignals(source, start, duration, width, indices) {
   });
 }
 
+/** Compares envelope extrema and coverage against independently prepared samples. */
 function assertExactEnvelope(envelope, values, fs, factor, duration) {
   const minima = new Float64Array(envelope.minima.length).fill(Infinity);
   const maxima = new Float64Array(envelope.maxima.length).fill(-Infinity);

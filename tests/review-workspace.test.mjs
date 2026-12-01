@@ -15,6 +15,7 @@ import {
 } from "../app/review-workspace.ts";
 import { serializeMatlabAnnotations } from "../app/matlab-annotations-csv.ts";
 
+/** Creates an in-memory recording for review workspace operations. */
 function recording(path, size = 16) {
   const file = new File([new Uint8Array(size)], path.split("/").at(-1));
   Object.defineProperty(file, "webkitRelativePath", { value: path });
@@ -53,6 +54,7 @@ test("workspace JSON round-trips view, drafts, decisions and the label library",
   assert.throws(() => parseReviewWorkspace(JSON.stringify(workspace)), /saved recording/);
 });
 
+/** Simulates directory and writable file handles in memory. */
 function memoryDirectory() {
   const files = new Map();
   let failingExtension = "";

@@ -1,7 +1,6 @@
 /*
 Purpose: Checks recording labels behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/eeg-core.ts, app/local-recording-identity.ts, app/mat-import.ts,
-  app/neurotrace-project.ts, app/page.tsx, app/recording-labels.ts, tests/fixtures/legacy-mat.mjs.
+File Dependencies: app/workspace-source-read.ts, app/eeg-core.ts, app/local-recording-identity.ts, app/mat-import.ts, app/neurotrace-project.ts, app/page.tsx, app/recording-labels.ts, app/workspace-annotations.ts, app/workspace-display.ts, app/workspace-readout.ts, tests/fixtures/legacy-mat.mjs.
 */
 
 
@@ -16,6 +15,7 @@ import { createNeurotraceProjectArchive, readNeurotraceProjectArchive } from "..
 import { matWriter, standaloneMatFile } from "./fixtures/legacy-mat.mjs";
 import { localRecordingIdentity } from "../app/local-recording-identity.ts";
 
+/** Creates MAT event inputs with explicit compression and byte order. */
 function eventFixture({ littleEndian = true, compressed = false, standalone = false } = {}) {
   const w = matWriter(littleEndian);
   const group = (label, values, dimensions, extra = {}) => ({
@@ -208,12 +208,20 @@ test("full MAT parsing handles event groups beyond the engine argument-count lim
 
 // Exercise the actual UI migration/navigation code, replacing only React/browser
 // boundaries. No browser launch or private recording is needed for these paths.
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-annotations.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-readout.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-display.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-source-read.ts", import.meta.url), "utf8")
+].join("\n");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+/** Finds a production declaration by name and exposes it to the harness. */
 function declaration(name) {
   let result;
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === name) result = node.getText(syntax);
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name) result = node.getText(syntax).replace(/^export /, "");
     if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === name) result = `const ${node.getText(syntax)};`;
     ts.forEachChild(node, visit);
   }
@@ -221,6 +229,7 @@ function declaration(name) {
   assert.ok(result, `${name} exists`);
   return result;
 }
+/** Compiles selected production code against the harness bindings. */
 function compile(names, scope) {
   const compiled = ts.transpileModule(names.map(declaration).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   return new Function(...Object.keys(scope), `${compiled}\nreturn {${names.join(",")}};`)(...Object.values(scope));
@@ -336,6 +345,7 @@ test("viewer previews labels before verification, then restores saved review and
   assert.match(page, /saved.recordingLabel !== undefined && !validRecordingLabel/);
 });
 
+/** Returns a promise with externally controlled settlement. */
 function deferred() {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -434,8 +444,10 @@ test("EDF opens for editing while its annotation metadata remains pending", asyn
   assert.equal(h.scope.recordingLabelsImportedRef.current, false, "metadata can be imported later without losing labels");
 });
 
+/** Runs the real background overview effect with the supplied recording and mocks. */
 function startBackground(h, overrides = {}) {
   let callback;
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useEffect"
       && node.arguments[0]?.getText(syntax).includes("const overviewAbortController =")) callback = node.arguments[0].getText(syntax);

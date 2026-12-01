@@ -11,8 +11,7 @@
 ## Architecture and cleanup
 
 - [ ] Move eager MAT v5 parsing/decompression into a cancellable worker without changing import results or errors. HDF5/MAT v7.3 already has a bounded worker path.
-- [ ] Split the remaining Home state/effects into cohesive modules after stronger browser interaction coverage protects ordering, cancellation, and per-session state. Resource display and recording-info formatting are now separate.
-- [ ] Review remaining inline callback/test-helper documentation against the guide without adding repeated test names or comments that merely restate expressions. Authored application named functions are checked; literal every-function coverage is incomplete.
+- [ ] Simplify the remaining session, import, and annotation coordination as interaction tests cover their shared state and cancellation rules. The waveform, spectrogram, file-details, and Session Map implementations now have their own modules.
 - [ ] Resolve external compatibility use before removing source-hash, alternate spectrogram, and archive utilities. They retain tests/public entry points; lack of a current UI caller alone is not proof of dead code.
 - [ ] Decide whether to retire the retained vinext/Cloudflare and optional D1 example build paths. They are configured and built, so removal would change supported delivery behavior.
 - [ ] Profile live recording-aligned cache reads before considering persistent overview indexes or additional channel-selective I/O.

@@ -13,12 +13,14 @@ import { newReviewWorkspace, normalizeReviewerId, reviewWorkspaceNames, reviewFo
 const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let declaration;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(ast) === "saveReviewerWorkspace") declaration = node.initializer;
   ts.forEachChild(node, visit);
 }
 visit(ast);
 const compiled = ts.transpile(`const action = ${declaration.getText(ast)};`, { target: ts.ScriptTarget.ES2022 });
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness() {
   const primaryFile = new File(["recording"], "first.edf");
   const otherFile = new File(["recording"], "second.edf");

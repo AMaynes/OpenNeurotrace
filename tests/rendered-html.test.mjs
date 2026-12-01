@@ -1,8 +1,6 @@
 /*
 Purpose: Protects the rendered NeuroTrace shell and key interaction wiring.
-File Dependencies: ./, app/globals.css, app/layout.tsx, app/page.tsx, app/resource-usage-panel.tsx,
-  app/shortcut-settings.tsx, app/tutorial-center.tsx, app/tutorials.ts, app/workspace-navigation.css,
-  dist/server/index.js, package.json, public/og.png.
+File Dependencies: ./, app/globals.css, app/layout.tsx, app/page.tsx, app/recording-info-panels.tsx, app/resource-usage-panel.tsx, app/session-map.tsx, app/shortcut-settings.tsx, app/spectrogram-panel.tsx, app/tutorial-center.tsx, app/tutorials.ts, app/use-waveform-canvas.ts, app/waveform-canvas-drawing.ts, app/workspace-annotations.ts, app/workspace-display.ts, app/workspace-navigation.css, dist/server/index.js, package.json, public/og.png.
 */
 
 
@@ -12,6 +10,7 @@ import test from "node:test";
 
 const root = new URL("../", import.meta.url);
 
+/** Requests server-rendered HTML from the production build. */
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
@@ -46,6 +45,7 @@ test("renders the NeuroTrace clinical EEG workspace", async () => {
 });
 
 test("ships product source without starter preview artifacts", async () => {
+  const labels = await readFile(new URL("../app/workspace-annotations.ts", import.meta.url), "utf8");
   const [page, layout, packageJson] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
@@ -63,9 +63,9 @@ test("ships product source without starter preview artifacts", async () => {
   assert.match(page, /Converted to a windowed duration label/);
   assert.match(page, /Context palette/);
   assert.match(page, /Entire-session context/);
-  assert.match(page, /Clinical Observation/);
-  assert.match(page, /Medication/);
-  assert.match(page, /name:\s*"Other"/);
+  assert.match(labels, /Clinical Observation/);
+  assert.match(labels, /Medication/);
+  assert.match(labels, /name:\s*"Other"/);
   assert.match(page, /localRecordingIdentity/);
   assert.match(page, /status === "committed"/);
   assert.doesNotMatch(page, /fileFingerprint/);
@@ -412,23 +412,25 @@ test("keeps session tabs limited to the filename and close button", async () => 
   assert.match(page, /activeSessionContentView === "structure" && hasRecording \? <FileStructurePanel/);
   assert.equal(
     page.match(/\[activeSessionContentView, hasRecording\]/g)?.length,
-    3,
-    "returning to the recording remounts canvas measurement, frame diagnostics, and wheel controls",
+    2,
+    "returning to the recording restarts frame diagnostics and wheel controls",
   );
-  assert.match(page, /\[activeCandidateTime, activeSessionContentView,[^\]]+\]/, "returning to the recording redraws the waveform canvas");
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  assert.match(page, /useWaveformCanvas\(\{/);
+  assert.match(waveform, /canvasRef, hasRecording, setWaveformWidth/);
+  assert.match(waveform, /\[activeCandidateTime, activeSessionContentView,[^\]]+\]/, "returning to the recording redraws the waveform canvas");
   assert.match(page, /\[activeSessionContentView, expandedChannels, hasRecording\]/, "loading or returning to a recording restores channel viewport measurement");
-  const panelStart = page.indexOf("function FileStructurePanel");
-  const panelEnd = page.indexOf("function GeneralInfoPanel", panelStart);
-  const panel = page.slice(panelStart, panelEnd);
+  const panels = await readFile(new URL("../app/recording-info-panels.tsx", import.meta.url), "utf8");
+  const panel = panels.slice(panels.indexOf("function FileStructurePanel"), panels.indexOf("function GeneralInfoPanel"));
   for (const content of ["How the file is organized", "File information", "Channel information", "Warnings and assumptions"]) {
     assert.match(panel, new RegExp(content));
   }
   assert.match(panel, /meta\.channelLabels\.map/);
   assert.match(panel, /Filter file channels/);
-  assert.match(page, /meta\.format === "edf" \|\| meta\.format === "edf\+"/);
-  assert.match(page, /meta\.format === "mat-v5"/);
-  assert.match(page, /meta\.format === "mat-v7\.3"/);
-  assert.match(page, /meta\.format === "raw-int16-le"/);
+  assert.match(panels, /meta\.format === "edf" \|\| meta\.format === "edf\+"/);
+  assert.match(panels, /meta\.format === "mat-v5"/);
+  assert.match(panels, /meta\.format === "mat-v7\.3"/);
+  assert.match(panels, /meta\.format === "raw-int16-le"/);
 
   const closeRule = styles.match(/\.session-tab-close\s*\{([^}]+)\}/)?.[1] ?? "";
   assert.match(styles, /\.session-tab\s*\{[^}]*padding:\s*0 32px 0 12px;/);
@@ -544,15 +546,9 @@ test("resizes context from its top edge, with upward drag expanding the track", 
 });
 
 test("resizes the spectrogram vertically from its top edge", async () => {
-  const [page, css] = await Promise.all([
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
-  ]);
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
-  const spectrumStart = page.indexOf("function SpectrogramPanel");
-  const spectrumEnd = page.indexOf("type FileStructureNode", spectrumStart);
-  assert.ok(spectrumStart >= 0 && spectrumEnd > spectrumStart, "the spectrogram panel implementation is present");
-  const spectrum = page.slice(spectrumStart, spectrumEnd);
+  const spectrum = await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8");
   assert.match(spectrum, /const \[spectrogramHeight,\s*setSpectrogramHeight\]\s*=\s*useState\(DEFAULT_SPECTROGRAM_HEIGHT\)/);
   assert.match(spectrum, /resize\.startHeight\s*-\s*\(event\.clientY\s*-\s*resize\.startY\)/, "dragging upward increases spectrogram height");
   assert.match(spectrum, /className="spectrogram-resize-handle"[\s\S]*?role="separator"[\s\S]*?aria-valuenow=/);
@@ -598,6 +594,7 @@ test("lets reviewers choose which ePhys label types appear in the right panel", 
 });
 
 test("toggles all label types without deleting annotations or changing palette preferences", async () => {
+  const draw = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const buttonStart = page.indexOf('data-tutorial="label-visibility"');
   const button = page.slice(buttonStart, page.indexOf('</button>', buttonStart));
@@ -607,9 +604,9 @@ test("toggles all label types without deleting annotations or changing palette p
   assert.match(button, /setLabelsVisible\(\(visible\) => !visible\)/);
   assert.match(button, /clearLabelFilterSelection\(\)/, "hidden labels cannot remain selected for accidental deletion");
   assert.doesNotMatch(button, /setAnnotations|setEnabledEphysLabelIds|setBottomTracksOpen/, "visibility preserves saved data and independent display preferences");
-  assert.match(page, /const waveformAnnotations = labelsVisible \? displayAnnotations : \[\]/);
-  assert.match(page, /waveformAnnotations\.length > MAX_INTERACTIVE_TIMELINE_ANNOTATIONS/);
-  assert.match(page, /for \(const item of waveformAnnotations\)/);
+  assert.match(draw, /const waveformAnnotations = labelsVisible \? displayAnnotations : \[\]/);
+  assert.match(draw, /waveformAnnotations\.length > MAX_INTERACTIVE_TIMELINE_ANNOTATIONS/);
+  assert.match(draw, /for \(const item of waveformAnnotations\)/);
   assert.match(page, /const renderAnnotations = useMemo\(\(\) => !labelsVisible \? \[\]/, "all timeline tracks share the visibility switch");
   assert.match(page, /labelsVisible && displayAnnotations\.filter\(\(item\) => item\.labelId === "ictal"\)/, "overview labels follow visibility");
   assert.match(page, /!labelsVisible \? <div className="empty-session-labels"/, "entire-session labels follow visibility too");
@@ -617,6 +614,7 @@ test("toggles all label types without deleting annotations or changing palette p
 });
 
 test("keeps box zoom in the toolbar while General Info follows the current waveform selection", async () => {
+  const info = await readFile(new URL("../app/recording-info-panels.tsx", import.meta.url), "utf8");
   const [page, css] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
@@ -648,11 +646,11 @@ test("keeps box zoom in the toolbar while General Info follows the current wavef
   assert.match(page, /className="wave-inspection-range"/);
   assert.match(page, /top: `\$\{inspectionRange\.top \* 100\}%`/);
   assert.match(page, /height: `\$\{Math\.max\(0, inspectionRange\.bottom - inspectionRange\.top\) \* 100\}%`/);
-  assert.match(page, /Clicked point \/ selection/);
+  assert.match(info, /Clicked point \/ selection/);
   assert.doesNotMatch(page, /applyDisplayRowRange|inspectionRowRange/, "box zoom does not remove unboxed channels");
   assert.match(page, /const rowStyle = channelRailRowStyle\(index\)/);
   assert.match(page, /const unit = geometry\.unitForY\(plotY\)/);
-  assert.match(page, /const selected = isSelectedChannel\(channel\)/);
+  assert.match(await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8"), /const selected = isSelectedChannel\(channel\)/);
   const panelSwitchStart = page.indexOf('const selectSidebarTool = (view: "labels" | "inspect")');
   const panelSwitchEnd = page.indexOf("const activeDisplayViews", panelSwitchStart);
   const panelSwitch = page.slice(panelSwitchStart, panelSwitchEnd);
@@ -660,11 +658,11 @@ test("keeps box zoom in the toolbar while General Info follows the current wavef
   assert.doesNotMatch(panelSwitch, /setWaveformVerticalViewport\(null\)/, "switching back to Labeling preserves waveform zoom");
   assert.doesNotMatch(panelSwitch, /setSelection\(null\)|setInspectionRange\(null\)/, "opening General Info preserves the current waveform selection");
   assert.match(page, /inspectionRange=\{inspectionRange\}[\s\S]*?selection=\{selection\}[\s\S]*?channelSelectionActive=\{channelSelectionActive\}/);
-  assert.match(page, /const waveformRange = inspectionRange \?\? selection/);
-  assert.match(page, /const hasWaveformSelection = Boolean\(waveformRange \|\| channelSelectionActive\)/);
-  assert.match(page, /!hasWaveformSelection \? <div className="general-info-empty ready"/);
+  assert.match(info, /const waveformRange = inspectionRange \?\? selection/);
+  assert.match(info, /const hasWaveformSelection = Boolean\(waveformRange \|\| channelSelectionActive\)/);
+  assert.match(info, /!hasWaveformSelection \? <div className="general-info-empty ready"/);
   assert.doesNotMatch(
-    page,
+    await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8"),
     /\[activeCandidateTime, activeSessionContentView,[^\]]*inspection(?:Dragging|Range)/,
     "the DOM inspection rectangle updates without retracing busy waveform paths",
   );
@@ -681,10 +679,10 @@ test("keeps box zoom in the toolbar while General Info follows the current wavef
 });
 
 test("keeps every prepared waveform as one continuous centerline", async () => {
-  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const drawingStart = page.indexOf("const traceOrder");
-  const drawingEnd = page.indexOf("if (markOnset !== null)", drawingStart);
-  const drawing = page.slice(drawingStart, drawingEnd);
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const drawingStart = waveform.indexOf("const traceOrder");
+  const drawingEnd = waveform.indexOf("if (markOnset !== null)", drawingStart);
+  const drawing = waveform.slice(drawingStart, drawingEnd);
   assert.match(drawing, /if \(envelope\) \{[\s\S]*?drawContinuousTrace\(/, "cached overviews draw their resampled centerline");
   assert.match(drawing, /\} else \{[\s\S]*?drawContinuousTrace\(/, "exact and montage windows draw their prepared centerline");
   assert.doesNotMatch(drawing, /drawGroupedExtrema|drawOverviewEnvelope|pixelEnvelope/, "no zoom path turns extrema into extra traces");
@@ -742,9 +740,7 @@ test("signed Save downloads CSV and JSON while custom definitions remain inert",
 
 test("keeps Session Map focused on whole-recording navigation", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const sessionMapStart = page.indexOf("function SessionMap(");
-  assert.ok(sessionMapStart >= 0, "SessionMap is present");
-  const sessionMap = page.slice(sessionMapStart);
+  const sessionMap = await readFile(new URL("../app/session-map.tsx", import.meta.url), "utf8");
 
   assert.match(sessionMap, /aria-label="Session map"/);
   assert.match(sessionMap, /className="map-timeline"/);
@@ -835,11 +831,11 @@ test("opens queue-item details with complete notes and context", async () => {
 });
 
 test("does not tint the waveform for whole-session labels", async () => {
-  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const canvasDrawStart = page.indexOf("const displayStart = viewStart");
-  const drawStart = page.indexOf("for (const item of waveformAnnotations)", canvasDrawStart);
-  const drawEnd = page.indexOf("const traceOrder", drawStart);
-  const shading = page.slice(drawStart, drawEnd);
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const canvasDrawStart = waveform.indexOf("const displayStart = viewStart");
+  const drawStart = waveform.indexOf("for (const item of waveformAnnotations)", canvasDrawStart);
+  const drawEnd = waveform.indexOf("const traceOrder", drawStart);
+  const shading = waveform.slice(drawStart, drawEnd);
 
   assert.match(shading, /const geometry = annotationGeometry\(item\)/);
   assert.match(shading, /if \(geometry === "session"\) continue/);
@@ -850,6 +846,7 @@ test("does not tint the waveform for whole-session labels", async () => {
 });
 
 test("defers signal-window loading until wheel panning settles", async () => {
+  const draw = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const wheelStart = page.indexOf("const onViewerWheel");
   const wheelEnd = page.indexOf("useLayoutEffect", wheelStart);
@@ -866,10 +863,11 @@ test("defers signal-window loading until wheel panning settles", async () => {
   assert.match(effect, /displayRefreshPendingRef\.current\s*=\s*refreshWindow/, "the settled request replaces any pending read");
   assert.match(effect, /pumpLatestWindow/, "the newest requested window is pumped without building a stale read backlog");
   assert.match(effect, /displayAppliedRequestIdRef/, "out-of-order reads cannot overwrite a newer rendered window");
-  assert.match(page, /const displayStart = viewStart/, "the existing waveform moves continuously with the live viewport");
+  assert.match(draw, /const displayStart = viewStart/, "the existing waveform moves continuously with the live viewport");
 });
 
 test("keeps whole-session context out of the timed tracks and preserves exact label geometry", async () => {
+  const labels = await readFile(new URL("../app/workspace-annotations.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 
   assert.match(page, /const bottomAnnotations[\s\S]*?annotationGeometry\(item\)\s*!==\s*"session"/);
@@ -877,8 +875,8 @@ test("keeps whole-session context out of the timed tracks and preserves exact la
   assert.match(page, /\{ id: "context", label: "Context Labels" \}/);
   assert.match(page, /\{ id: "windowed", label: "ePhys Window Labels" \}/);
   assert.match(page, /\{ id: "instance", label: "ePhys Instance Labels" \}/);
-  assert.match(page, /return geometry === "window" \? "interval" : geometry/, "legacy fixed windows migrate to ordinary movable intervals");
-  assert.doesNotMatch(page, /id: "(?:wake|sleep-unspecified|n1|n2|n3|rem)"[^\n]+geometry: "window"/);
+  assert.match(labels, /return geometry === "window" \? "interval" : geometry/, "legacy fixed windows migrate to ordinary movable intervals");
+  assert.doesNotMatch(labels, /id: "(?:wake|sleep-unspecified|n1|n2|n3|rem)"[^\n]+geometry: "window"/);
 
   const dragStart = page.indexOf("const applyPreview");
   const dragEnd = page.indexOf("const startAnnotationDrag", dragStart);
@@ -952,11 +950,13 @@ test("highlights a focused channel and provides compact or vertically scrollable
 
 test("aligns waveform rows and pointer hit-testing with the channel rail", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /const CHANNEL_RAIL_HEADER_HEIGHT\s*=\s*28/);
+  const limits = await readFile(new URL("../app/workspace-display.ts", import.meta.url), "utf8");
+  assert.match(limits, /const CHANNEL_RAIL_HEADER_HEIGHT\s*=\s*28/);
 
-  const drawStart = page.indexOf("const plotTop = CHANNEL_RAIL_HEADER_HEIGHT");
-  const drawEnd = page.indexOf("if (markOnset !== null)", drawStart);
-  const draw = page.slice(drawStart, drawEnd);
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const drawStart = waveform.indexOf("const plotTop = CHANNEL_RAIL_HEADER_HEIGHT");
+  const drawEnd = waveform.indexOf("if (markOnset !== null)", drawStart);
+  const draw = waveform.slice(drawStart, drawEnd);
   assert.match(draw, /const plotTop\s*=\s*CHANNEL_RAIL_HEADER_HEIGHT/);
   assert.match(draw, /const plotHeight\s*=\s*Math\.max\(1,\s*height\s*-\s*plotTop\)/);
   assert.match(draw, /channelPlotGeometry\(channelRowLayout, plotHeight, expandedChannels, waveformVerticalViewport\)/);
@@ -965,9 +965,10 @@ test("aligns waveform rows and pointer hit-testing with the channel rail", async
   assert.match(draw, /const center\s*=\s*rowTop\s*\+\s*rowHeight\s*\*\s*0\.5/);
   assert.match(draw, /if\s*\(confineTracesToRows\)\s*context\.rect\(0,\s*rowTop,\s*width,\s*rowHeight\)/, "clamped mode clips each channel to its exact row");
   assert.match(draw, /else\s*context\.rect\(0,\s*plotTop,\s*width,\s*plotHeight\)/, "overlap mode clips only to the complete waveform area");
-  const continuousStart = page.indexOf("function drawContinuousTrace");
-  const clippingRibbonStart = page.indexOf("function drawSampleClippingRibbon", continuousStart);
-  const continuousTrace = page.slice(continuousStart, clippingRibbonStart);
+  const canvasDrawing = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  const continuousStart = canvasDrawing.indexOf("function drawContinuousTrace");
+  const clippingRibbonStart = canvasDrawing.indexOf("function drawSampleClippingRibbon", continuousStart);
+  const continuousTrace = canvasDrawing.slice(continuousStart, clippingRibbonStart);
   assert.match(continuousTrace, /confineTraceYValueToRow/, "direct traces are confined by the allocation-free row helper");
   assert.match(continuousTrace, /traceYOverflowsRow/, "direct-trace overflow reporting remains separate from coordinate confinement");
   assert.match(draw, /if\s*\(confineTracesToRows\s*&&\s*overflow\)[\s\S]*?context\.closePath\(\)/, "only clamped excursions leave an overflow marker");
@@ -999,9 +1000,11 @@ test("aligns waveform rows and pointer hit-testing with the channel rail", async
 
 test("renders all signal units with a gain-aware clipping halo around out-of-range peaks", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const ribbonStart = page.indexOf("function drawSampleClippingRibbon");
-  const ribbonEnd = page.indexOf("function expectedEDFRecordBytes", ribbonStart);
-  const ribbon = page.slice(ribbonStart, ribbonEnd);
+  const canvasDrawing = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  const ribbonStart = canvasDrawing.indexOf("function drawSampleClippingRibbon");
+  const ribbonEnd = canvasDrawing.indexOf("export function boundedCanvasScale", ribbonStart);
+  const ribbon = canvasDrawing.slice(ribbonStart, ribbonEnd);
   assert.match(ribbon, /gaussianClippingHaloIntensity/);
   assert.match(ribbon, /clippingExcessIntensity/);
   assert.match(ribbon, /peakWidth/, "true exceedances remain narrow peaks over the Gaussian trail");
@@ -1009,9 +1012,9 @@ test("renders all signal units with a gain-aware clipping halo around out-of-ran
   assert.doesNotMatch(ribbon, /Microvolts|display\.units|legacyRawCountDisplay/, "the visible clamp, not a physical-unit assumption, determines overflow colors");
   assert.match(ribbon, /context\.fillRect\(left,\s*ribbonTop/, "clipped peaks use a thin time-aligned indicator rather than waveform extrema");
 
-  const envelopeBranchStart = page.indexOf("if (envelope) {");
-  const envelopeBranchEnd = page.indexOf("        } else {", envelopeBranchStart);
-  const envelopeBranch = page.slice(envelopeBranchStart, envelopeBranchEnd);
+  const envelopeBranchStart = waveform.indexOf("if (envelope) {");
+  const envelopeBranchEnd = waveform.indexOf("        } else {", envelopeBranchStart);
+  const envelopeBranch = waveform.slice(envelopeBranchStart, envelopeBranchEnd);
   assert.match(envelopeBranch, /drawContinuousTrace\(/);
   assert.match(envelopeBranch, /envelopeWindowMatchesViewport\([\s\S]*?envelope\.startSec[\s\S]*?envelope\.bucketDurationSec[\s\S]*?values\.length[\s\S]*?displayStart[\s\S]*?timebase/);
   assert.match(envelopeBranch, /envelope\.gaps,\s*envelope,/, "the single waveform path receives both extrema rather than a resmoothed mean");
@@ -1019,7 +1022,7 @@ test("renders all signal units with a gain-aware clipping halo around out-of-ran
   assert.match(envelopeBranch, /if\s*\(confineTracesToRows\s*&&\s*envelopeWindowMatchesViewport/, "heat ribbons are limited to clamped, current overview data");
   assert.doesNotMatch(page, /showMicrovoltClipping/, "counts and other signal units retain the overflow ribbon");
   assert.match(envelopeBranch, /drawSampleClippingRibbon\([\s\S]*?baseline,\s*scale,/, "overview colors use the actual gain-adjusted drawing scale");
-  assert.match(page, /drawSampleClippingRibbon\([\s\S]*?values,[\s\S]*?values,/, "close raw-sample views retain the clipping ribbon");
+  assert.match(waveform, /drawSampleClippingRibbon\([\s\S]*?values,[\s\S]*?values,/, "close raw-sample views retain the clipping ribbon");
   assert.doesNotMatch(page, /function drawOverviewEnvelope|function drawGroupedExtrema/, "extrema cannot be rendered as additional waveforms");
 });
 
@@ -1050,13 +1053,14 @@ test("uses every available context lane before compressing overlapping labels", 
 });
 
 test("renders the source-event review loop and event-relative candidate marks", async () => {
+  const draw = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
   const [page, css] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
   assert.match(page, /activeCandidateItem/);
-  assert.match(page, /SOURCE EVENT · 0\.000 s/);
+  assert.match(draw, /SOURCE EVENT · 0\.000 s/);
   assert.match(page, /className="candidate-review-bar"/);
   assert.match(page, /Mark onset \/ offset/);
   assert.match(page, /Accept &amp; next/);

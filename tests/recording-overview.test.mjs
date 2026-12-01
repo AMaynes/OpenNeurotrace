@@ -16,6 +16,7 @@ import {
   recordingOverviewPlan,
 } from "../app/recording-overview.ts";
 
+/** Builds an inspectable signal source for overview planning. */
 function source(channelCount = 2, durationSec = 3600) {
   return {
     meta: {
@@ -36,6 +37,7 @@ function source(channelCount = 2, durationSec = 3600) {
   };
 }
 
+/** Builds a signal-envelope fixture with a known grid and sample values. */
 function envelope(recording, durationSec = recording.meta.durationSec, buckets = 10) {
   const { channelCount, channelLabels, channelUnits } = recording.meta;
   return {

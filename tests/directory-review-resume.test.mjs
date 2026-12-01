@@ -16,11 +16,13 @@ import { directoryEventCache, filterDirectoryPlan } from '../app/directory-event
 import { MATLAB_ANNOTATION_COLUMNS, parseMatlabAnnotations, serializeMatlabAnnotations } from '../app/matlab-annotations-csv.ts';
 import { matWriter } from './fixtures/legacy-mat.mjs';
 
+/** Constructs a browser File with the supplied relative path. */
 function fileAt(name, bytes = '') {
   const file = new File([bytes], name.split('/').at(-1));
   Object.defineProperty(file, 'webkitRelativePath', { value: name });
   return file;
 }
+/** Creates the on-disk representation of a synthetic review workspace. */
 function metadataFile(name, { compressed = false, little = true, extraSignal = false } = {}) {
   const w = matWriter(little);
   return w.file([w.struct('sessionInfo', [{ sFile: w.struct('', [{
@@ -28,10 +30,12 @@ function metadataFile(name, { compressed = false, little = true, extraSignal = f
     events: w.struct('', [10, 30].map(time => ({ label: w.string('Seizure'), times: w.numeric([time]) }))),
   }]) }]), ...(extraSignal ? [w.numeric(Array(1024 * 1024).fill(1), { name: 'waveform' })] : [])], name, { compressed });
 }
+/** Constructs an input plan from the test fixture or bounds. */
 function plan() {
   const files = ['a', 'b', 'c'].flatMap(name => [fileAt(`Patient/day-${name}/session.mat`), fileAt(`Patient/day-${name}/session.dat`)]);
   return planDirectoryImport(files, 'mat-dat');
 }
+/** Builds a review row with test-supplied overrides. */
 function row(session = 'a', time = 10, patch = {}) {
   return { mat_path: `C:\\study\\Patient\\day-${session}\\session.mat`, data_dir: `C:\\study\\Patient\\day-${session}`, dat_file: 'session',
     event_label: 'Seizure', event_time_original_sec: time, onset_offset_sec: -1, onset_time_adjusted_sec: time - 1,
@@ -132,6 +136,7 @@ test('uncompressed resume scanning seeks past large numeric waveform matrices', 
 const page = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
 const syntax = ts.createSourceFile('page.tsx', page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const funcs = new Map();
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) { if (ts.isFunctionDeclaration(node) && node.name) funcs.set(node.name.text, node.getText(syntax)); ts.forEachChild(node, visit); }
 visit(syntax);
 const helper = ts.transpileModule(funcs.get('reconcileCandidateQueue') + '\n' + funcs.get('restoreCsvCandidateReviews'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;

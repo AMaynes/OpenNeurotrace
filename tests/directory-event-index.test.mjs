@@ -14,6 +14,7 @@ import { directoryEventCache, findNextDirectoryEvent, nextTimedEvent, scanDirect
 import { planDirectoryImport } from "../app/directory-import.ts";
 import { createNeurotraceProjectArchive } from "../app/neurotrace-project.ts";
 
+/** Encodes synthetic session events in a MATLAB fixture. */
 function eventMat({ little = true, compressed = false, padded = false, waveform = false, nested = false } = {}) {
   const w = matWriter(little);
   const session = w.struct("sessionInfo", [{
@@ -175,6 +176,7 @@ test("MAT trailing corruption and truncated structures are incomplete checks, no
   assert.match(invalid.warnings.join(), /Incomplete MAT structure/);
 });
 
+/** Creates a small EDF file whose event records are controlled by the test. */
 function edfFile() {
   const header = Buffer.alloc(768, 32);
   const fixed = (offset, width, value) => header.write(String(value).padEnd(width), offset, width, "ascii");
@@ -206,6 +208,7 @@ test("EDF indexing reads only the header and annotation channel ranges, never EE
   assert.deepEqual(result.labels, ["Button β", "Seizure onset"]);
 });
 
+/** Creates synthetic consecutive EDF records for event index tests. */
 function multiRecordEdf({ records, waveformSamples, annotationSamples }) {
   const header = Buffer.alloc(1024, 32);
   const fixed = (offset, width, value) => header.write(String(value).padEnd(width), offset, width, "ascii");
@@ -359,6 +362,7 @@ test("malformed event tables explicitly remain unchecked while valid sibling tab
   assert.match(result.warnings.join(), /no onset column/);
 });
 
+/** Constructs a browser File with the supplied relative path. */
 function fileAt(path, content = "") {
   const file = new File([content], path.split("/").at(-1));
   Object.defineProperty(file, "webkitRelativePath", { value: path });

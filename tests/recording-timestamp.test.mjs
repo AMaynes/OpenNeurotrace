@@ -33,6 +33,7 @@ test("malformed, negative, overflowing, and ambiguous timestamps are rejected", 
 const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let form, jump;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === "jumpTo") jump = node.initializer;
   if (ts.isJsxElement(node) && node.openingElement.tagName.getText(syntax) === "form"
@@ -44,6 +45,7 @@ visit(syntax);
 assert.ok(form);
 assert.ok(jump);
 const require = createRequire(import.meta.url);
+/** Transpiles a production snippet and evaluates it with injected bindings. */
 function evaluate(node, scope) {
   const compiled = ts.transpileModule(`const result = (${node.getText(syntax)});`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -51,6 +53,7 @@ function evaluate(node, scope) {
   return new Function(...Object.keys(scope), "require", "exports", `${compiled}\nreturn result;`)(...Object.values(scope), require, {});
 }
 
+/** Evaluates the production timestamp toolbar with controlled inputs. */
 function toolbar({ hasRecording = true, durationSec = 600, timebase = 20 } = {}) {
   const state = { viewStart: 0, cursor: 0, playing: true, locked: false, toast: "", actions: [] };
   const scope = {

@@ -1,5 +1,5 @@
 /*
-Purpose: Checks source headers and named-function documentation across authored repository files.
+Purpose: Checks source headers and documented functions in application modules and test helpers.
 File Dependencies: package.json.
 */
 
@@ -57,7 +57,11 @@ export function missingFunctionComments(file, source) {
         const last = comments.at(-1);
         const text = last ? source.slice(last.pos, last.end) : '';
         if (!last || /Purpose:|File Dependencies:/.test(text) || !/[.!?](?:\s|\*\/|$)/.test(text)) {
-          missing.push({ name, line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1 });
+          missing.push({
+            name,
+            line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1,
+            required: !file.startsWith('tests/') || ts.isFunctionDeclaration(node),
+          });
         }
       }
     }
@@ -81,11 +85,13 @@ function main() {
     if (/\/\*\* (?:Performs the .* step for the enclosing operation|Provides the .* operation for this module)/.test(source)) errors.push(`${file}: placeholder function comment`);
     const missing = missingFunctionComments(file, source).map(item => ({ file, ...item }));
     uncovered.push(...missing);
-    if (!file.startsWith('tests/')) for (const item of missing) errors.push(`${file}:${item.line}: undocumented named function ${item.name}`);
+    for (const { required, name, line } of missing) {
+      if (required) errors.push(`${file}:${line}: undocumented function ${name}`);
+    }
   }
   if (process.argv.includes('--coverage')) console.log(JSON.stringify(uncovered, null, 2));
   if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
-  else console.log(`Source headers and dependencies pass; ${uncovered.length} test helpers use their test/harness context rather than separate contract comments.`);
+  else console.log(`Source headers and required function comments pass. ${uncovered.length} test callback bindings rely on their enclosing test or fixture for context.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve('build/source-standards.mjs')) main();

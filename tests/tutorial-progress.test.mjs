@@ -86,6 +86,7 @@ const centerSyntax = ts.createSourceFile("tutorial-center.tsx", centerSource, ts
 const measurement = centerSyntax.statements.filter((node) => ts.isFunctionDeclaration(node) && ["visibleTargetRect", "sameSurface", "useTourSurface"].includes(node.name?.text));
 const compiledMeasurement = ts.transpileModule(measurement.map((node) => node.getText(centerSyntax)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
+/** Tracks tutorial timing and observed workflow milestones. */
 function measurementHarness(dialogOptions = null, step = null) {
   let current = null; let cleanup; let scheduled = 0;
   const frames = new Map();

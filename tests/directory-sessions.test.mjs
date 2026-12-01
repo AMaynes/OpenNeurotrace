@@ -20,12 +20,14 @@ const compiled = ts.transpileModule(componentSource, {
 }).outputText;
 const require = createRequire(import.meta.url);
 
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
 
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(count, options = {}) {
   let cursor = 0;
   const hooks = [], effects = [], scans = [];

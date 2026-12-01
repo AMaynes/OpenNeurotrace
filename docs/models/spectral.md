@@ -44,16 +44,27 @@ classDiagram
   <<interface>> T2
   class T3["SpectrogramComputeResult"]
   <<interface>> T3
-  class T4["SpectrogramWorkerOptions"]
-  <<interface>> T4
-  class T5["SpectrogramWorkerRequest"]
+  class T4["SpectrogramTool"]
+  <<type>> T4
+  class T5["SpectrogramZoomBox"]
   <<type>> T5
-  class T6["SpectrogramWorkerResponse"]
+  class T6["SpectrogramPanelProps"]
   <<type>> T6
+  class T7["SpectrogramWorkerOptions"]
+  <<interface>> T7
+  class T8["SpectrogramWorkerRequest"]
+  <<type>> T8
+  class T9["SpectrogramWorkerResponse"]
+  <<type>> T9
+  class T10["SpectrogramState"]
+  <<type>> T10
+  class T11["WorkspaceSpectrogramInputs"]
+  <<type>> T11
   T1 ..> T0 : type reference
   T3 ..> T2 : type reference
-  T5 ..> T1 : type reference
-  T6 ..> T3 : type reference
+  T8 ..> T1 : type reference
+  T9 ..> T3 : type reference
+  T11 ..> T10 : type reference
 ```
 
 ## FullSpectrogramRequest
@@ -280,6 +291,56 @@ export interface SpectrogramComputeResult {
 }
 ```
 
+## SpectrogramTool
+
+Source: [app/spectrogram-panel.tsx](../../app/spectrogram-panel.tsx). Kind: type.
+
+```typescript
+type SpectrogramTool = "browse" | "box-zoom";
+```
+
+## SpectrogramZoomBox
+
+Source: [app/spectrogram-panel.tsx](../../app/spectrogram-panel.tsx). Kind: type.
+
+```typescript
+type SpectrogramZoomBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+```
+
+## SpectrogramPanelProps
+
+Source: [app/spectrogram-panel.tsx](../../app/spectrogram-panel.tsx). Kind: type.
+
+```typescript
+type SpectrogramPanelProps = {
+  toolsHost?: HTMLDivElement | null;
+  controlBindings: ControlBindings;
+  waveformCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  spectrum: MatlabSpectrogramResult | null;
+  progress: number;
+  sampleRate: number;
+  channelCount: number;
+  inputError: string;
+  viewStart: number;
+  viewDuration: number;
+  sessionDuration: number;
+  cursor: number;
+  label: string;
+  onPreviewStart(start: number): void;
+  onCommitStart(start: number): void;
+  onCenter(time: number): void;
+  frequencyRange: SpectrogramFrequencyRange;
+  onFrequencyRangeChange(range: SpectrogramFrequencyRange): void;
+  onZoom(range: { start: number; end: number } | null, frequencyRange?: SpectrogramFrequencyRange): void;
+  onHelp(): void;
+};
+```
+
 ## SpectrogramWorkerOptions
 
 Source: [app/spectrogram-worker-client.ts](../../app/spectrogram-worker-client.ts). Kind: interface.
@@ -308,4 +369,39 @@ Source: [app/spectrogram-worker.ts](../../app/spectrogram-worker.ts). Kind: type
 export type SpectrogramWorkerResponse =
   | { type: "complete"; requestId: number; result: SpectrogramComputeResult }
   | { type: "error"; requestId: number; name: string; message: string };
+```
+
+## SpectrogramState
+
+Source: [app/use-workspace-spectrogram.ts](../../app/use-workspace-spectrogram.ts). Kind: type.
+
+```typescript
+export type SpectrogramState = {
+  requestKey: string;
+  result: MatlabSpectrogramResult | null;
+  progress: number;
+  error: string;
+};
+```
+
+## WorkspaceSpectrogramInputs
+
+Source: [app/use-workspace-spectrogram.ts](../../app/use-workspace-spectrogram.ts). Kind: type.
+
+```typescript
+type WorkspaceSpectrogramInputs = {
+  display: DisplayWindow;
+  focusedChannel: number;
+  hasRecording: boolean;
+  meta: RecordingMeta;
+  sessionKey: string;
+  setSpectrogramState: Dispatch<SetStateAction<SpectrogramState | null>>;
+  signalViewStart: number;
+  sourceRef: RefObject<SignalSource | null>;
+  spectrogramAnchor: number | null;
+  spectrogramChannels: number[];
+  spectrogramOpen: boolean;
+  spectrogramResultsRef: RefObject<Map<string, MatlabSpectrogramResult>>;
+  timebase: number;
+};
 ```

@@ -11,11 +11,13 @@ import { deflateSync } from "node:zlib";
 export function matWriter(littleEndian = true) {
   const endian = littleEndian ? "LE" : "BE";
   const concat = (...parts) => Buffer.concat(parts);
+  /** Encodes an array of MATLAB integer elements in the selected byte order. */
   function integers(values, signed = false) {
     const bytes = Buffer.alloc(values.length * 4);
     values.forEach((value, index) => bytes[`write${signed ? "Int" : "UInt"}32${endian}`](value, index * 4));
     return bytes;
   }
+  /** Wraps a payload in a MAT v5 element tag with the required padding. */
   function tag(type, bytes, { padded = true, small = true } = {}) {
     if (small && bytes.length > 0 && bytes.length <= 4 && type !== 14 && type !== 15) {
       const result = Buffer.alloc(8);
@@ -26,20 +28,24 @@ export function matWriter(littleEndian = true) {
     return concat(integers([type, bytes.length]), bytes,
       Buffer.alloc(padded ? (8 - bytes.length % 8) % 8 : 0));
   }
+  /** Builds a MAT v5 matrix element with declared dimensions and name. */
   function matrix(name, kind, dimensions, ...contents) {
     return tag(14, concat(tag(6, integers([kind, 0])), tag(5, integers(dimensions, true)),
       tag(1, Buffer.from(name)), ...contents));
   }
+  /** Encodes numeric values as a MATLAB matrix fixture. */
   function numeric(values, { name = "", dimensions = [1, values.length] } = {}) {
     const bytes = Buffer.alloc(values.length * 8);
     values.forEach((value, index) => bytes[`writeDouble${endian}`](value, index * 8));
     return matrix(name, 6, dimensions, tag(9, bytes));
   }
+  /** Encodes a MATLAB character matrix for a text fixture. */
   function string(value, name = "") {
     const bytes = Buffer.alloc(value.length * 2);
     Array.from(value).forEach((character, index) => bytes[`writeUInt16${endian}`](character.charCodeAt(0), index * 2));
     return matrix(name, 4, [1, value.length], tag(4, bytes));
   }
+  /** Encodes named MATLAB struct fields and their values. */
   function struct(name, entries, keys = Object.keys(entries[0] ?? {})) {
     const width = Math.max(1, ...keys.map((key) => key.length + 1));
     const names = Buffer.alloc(keys.length * width);
@@ -47,9 +53,11 @@ export function matWriter(littleEndian = true) {
     return matrix(name, 2, [1, entries.length], tag(5, integers([width], true)), tag(1, names),
       ...entries.flatMap((entry) => keys.map((key) => entry[key])));
   }
+  /** Encodes a MATLAB cell array with the supplied entries. */
   function cell(values, name = "") {
     return matrix(name, 1, [1, values.length], ...values);
   }
+  /** Wraps fixture elements in a complete MATLAB file header. */
   function file(elements, name, { compressed = false, padded = false } = {}) {
     const header = Buffer.alloc(128);
     header.write("MATLAB 5.0 MAT-file, synthetic compatibility test (no patient data)");
@@ -61,6 +69,7 @@ export function matWriter(littleEndian = true) {
   return { integers, tag, matrix, numeric, string, struct, cell, file, unset: () => tag(14, Buffer.alloc(0)) };
 }
 
+/** Builds legacy MATLAB session metadata for a paired DAT fixture. */
 export function legacyMatFile({
   name = "synthetic.mat", sampleRate = 1000, channelCount = 157,
   labels = Array.from({ length: 157 }, (_, index) => `SYN${index + 1}`),
@@ -112,6 +121,7 @@ export function legacyMatFile({
   return writer.file(elements, name, { compressed });
 }
 
+/** Builds a MATLAB file containing its signal matrix. */
 export function standaloneMatFile({ name = "standalone.mat", compressed = false, littleEndian = true } = {}) {
   const writer = matWriter(littleEndian);
   return writer.file([

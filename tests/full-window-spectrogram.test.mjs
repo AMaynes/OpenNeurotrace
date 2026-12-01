@@ -1,7 +1,6 @@
 /*
 Purpose: Checks full window spectrogram behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/full-window-spectrogram-client.ts, app/full-window-spectrogram.ts,
-  app/matlab-spectrogram-input.ts, app/matlab-spectrogram.ts, app/page.tsx.
+File Dependencies: app/full-window-spectrogram-client.ts, app/full-window-spectrogram.ts, app/matlab-spectrogram-input.ts, app/matlab-spectrogram.ts, app/use-workspace-spectrogram.ts.
 */
 
 
@@ -14,9 +13,11 @@ import { matlabSpectrogramInputPlan } from "../app/matlab-spectrogram-input.ts";
 import { computeFullWindowSpectrogram, spectrogramTileSize, SPECTROGRAM_MAX_COLUMNS, SPECTROGRAM_MAX_TILE_SAMPLES } from "../app/full-window-spectrogram.ts";
 import { computeFullWindowSpectrogramOffThread } from "../app/full-window-spectrogram-client.ts";
 
+/** Builds analysis bounds in source samples and a baseline in recording seconds. */
 function plan(count, rate = 200, start = 0, click = start + count / rate / 2) {
   return matlabSpectrogramInputPlan({ channelLabels: ["eeg Fp1"], sampleRates: [rate], durationSec: start + count / rate + 1 }, 0, start, count / rate, click);
 }
+/** Returns deterministic sample values for the requested synthetic interval. */
 function samples(length) {
   let state = 17;
   return Float64Array.from({ length }, (_, i) => {
@@ -135,9 +136,10 @@ test("worker streams bounded owned slices, reports progress and terminates on co
 });
 
 // Execute the production coordinator to verify exact source offsets and stale-work guards.
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/use-workspace-spectrogram.ts", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let effect;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useEffect"
     && node.arguments[0]?.getText(syntax).includes("computeFullWindowSpectrogramOffThread")) effect = node.arguments[0];
@@ -145,6 +147,7 @@ function visit(node) {
 }
 visit(syntax); assert.ok(effect);
 const effectCode = ts.transpileModule(`const run = ${effect.getText(syntax)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + "\nreturn run();";
+/** Runs the production wavelet effect against controllable source reads and worker results. */
 function harness() {
   const states = [], requests = [], readers = [], p = plan(24000, 200, 100.006, 180);
   const env = { spectrogramResultsRef: { current: new Map() }, sourceRef: { current: {} }, spectrogramOpen: true, hasRecording: true,

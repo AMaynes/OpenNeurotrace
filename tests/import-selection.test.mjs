@@ -9,6 +9,7 @@ import test from "node:test";
 import { DirectoryImportError } from "../app/directory-import.ts";
 import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection } from "../app/import-selection.ts";
 
+/** Constructs a browser File with the supplied relative path. */
 function fileAt(path, relative = false) {
   const file = new File([new Uint8Array(256)], path.split("/").at(-1));
   if (relative) Object.defineProperty(file, "webkitRelativePath", { value: path, configurable: true });
@@ -17,12 +18,15 @@ function fileAt(path, relative = false) {
   }
   return file;
 }
+/** Asserts that the attempted operation reports the expected domain error. */
 function expectError(files, fromDirectory, code) {
   assert.throws(() => classifyRecordingSelection(files, fromDirectory), (error) => error instanceof DirectoryImportError && error.code === code);
 }
+/** Models a browser drop entry for a local file. */
 function fileEntry(file) {
   return { name: file.name, isFile: true, isDirectory: false, file(success) { success(file); } };
 }
+/** Models a browser drop entry for a folder and its children. */
 function folderEntry(name, children, batchSize = 100) {
   let reads = 0;
   return {
@@ -34,6 +38,7 @@ function folderEntry(name, children, batchSize = 100) {
     },
   };
 }
+/** Constructs a dropped selection from the supplied entries. */
 function dropEntries(entries) {
   return { files: [], items: entries.map((entry) => ({ kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null })) };
 }

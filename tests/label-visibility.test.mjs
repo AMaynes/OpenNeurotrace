@@ -45,15 +45,18 @@ const componentCode = ts.transpileModule(component, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
+/** Collects matching React elements, including nested children. */
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
+/** Flattens rendered React children to their visible text. */
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join("");
   return typeof tree === "string" || typeof tree === "number" ? String(tree) : tree && typeof tree === "object" ? text(tree.props.children) : "";
 }
+/** Runs the label filters with controlled state and observable updates. */
 function filterHarness(options) {
   let cursor = 0, closed = 0;
   const state = [], exports = {};
@@ -121,11 +124,13 @@ test("type search is case-insensitive and large lists render only 100 choices at
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map();
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) declarations.set(node.name.text, node);
   ts.forEachChild(node, visit);
 }
 visit(syntax);
+/** Loads production visibility values into the test environment. */
 function pageValues(names, scope) {
   const compiled = ts.transpileModule(names.map((name) => `const ${declarations.get(name).getText(syntax)};`).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },

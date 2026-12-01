@@ -1,6 +1,6 @@
 /*
 Purpose: Checks waveform zoom stability behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/eeg-core.ts, app/page.tsx, app/waveform-geometry.ts, app/waveform-peak-path.ts.
+File Dependencies: app/eeg-core.ts, app/page.tsx, app/use-waveform-canvas.ts, app/waveform-canvas-drawing.ts, app/waveform-geometry.ts, app/waveform-peak-path.ts.
 */
 
 
@@ -85,15 +85,17 @@ test("viewer wires peak drawing and fixed-grid cropping without pixel-rate proce
   assert.doesNotMatch(page, /aggregateEnvelopeWindow\(/);
   assert.match(page, /const processingPixelCount = Math\.max\(1, \.\.\.processingData\.map\(\(channel\) => channel\.length\)\)/);
   assert.match(page, /pixelCount: processingPixelCount/);
-  assert.match(page, /visitWaveformPeakSamples\(values/);
-  assert.match(page, /emit\(index, extrema\.minima\[index\], false\)/);
-  assert.match(page, /emit\(index, extrema\.maxima\[index\], false\)/);
-  assert.match(page, /envelope\.gaps,\s*envelope,/);
+  const drawing = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  assert.match(drawing, /visitWaveformPeakSamples\(values/);
+  assert.match(drawing, /emit\(index, extrema\.minima\[index\], false\)/);
+  assert.match(drawing, /emit\(index, extrema\.maxima\[index\], false\)/);
+  const waveform = await readFile(new URL("../app/use-waveform-canvas.ts", import.meta.url), "utf8");
+  assert.match(waveform, /envelope\.gaps,\s*envelope,/);
 });
 
 test("the canvas path keeps the same peak heights through zoom and overview transitions", async () => {
-  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const source = page.slice(page.indexOf("const TRACE_ROW_EDGE_INSET_PX"), page.indexOf("function drawSampleClippingRibbon"));
+  const page = await readFile(new URL("../app/waveform-canvas-drawing.ts", import.meta.url), "utf8");
+  const source = page.slice(page.indexOf("const TRACE_ROW_EDGE_INSET_PX"), page.indexOf("export function drawSampleClippingRibbon")).replace(/^export /gm, "");
   const draw = new Function("visitWaveformPeakSamples", `${ts.transpile(source, { target: ts.ScriptTarget.ES2022 })}\nreturn drawContinuousTrace;`)(visitWaveformPeakSamples);
   const values = new Float32Array(1024);
   values[512] = 500;

@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { buildMontage, displayElectrodeGroup, orderElectrodeChannelIndices } from "../app/eeg-core.ts";
 import { buildChannelRowLayout, channelPlotGeometry, channelRowFromFraction, channelNameGroup, channelGroupOrder, ELECTRODE_GROUP_GAP_ROWS, orderElectrodeDisplayRows, matlabDisplayOrder, orderMatlabDisplayRows, orderGroupedDisplayRows, remapDisplayFocus } from "../app/channel-layout.ts";
 
+/** Creates synthetic display rows for grouping or layout assertions. */
 function displayRows(labels) {
   return {
     labels,

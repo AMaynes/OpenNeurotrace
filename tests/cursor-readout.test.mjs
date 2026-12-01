@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readCursorReadout } from "../app/cursor-readout.ts";
 
+/** Builds a display fixture backed by exact samples. */
 function exact(values, overrides = {}) {
   return {
     data: [Float32Array.from(values)], envelopes: [null],
@@ -16,6 +17,7 @@ function exact(values, overrides = {}) {
   };
 }
 
+/** Builds a display fixture backed by envelope buckets. */
 function overview(overrides = {}) {
   return exact([25, -3], {
     sampleRates: [1],

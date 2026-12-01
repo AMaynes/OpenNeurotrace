@@ -1,6 +1,6 @@
 /*
 Purpose: Guards waveform rendering against vertical layout-dependent mode changes.
-File Dependencies: app/page.tsx.
+File Dependencies: app/use-waveform-canvas.ts.
 */
 
 
@@ -8,8 +8,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const pagePath = new URL("../app/page.tsx", import.meta.url);
+const pagePath = new URL("../app/use-waveform-canvas.ts", import.meta.url);
 
+/** Returns a source span between two required markers. */
 function section(source, start, end) {
   const startIndex = source.indexOf(start);
   const endIndex = source.indexOf(end, startIndex + start.length);

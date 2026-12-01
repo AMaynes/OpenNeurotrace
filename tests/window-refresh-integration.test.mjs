@@ -1,7 +1,6 @@
 /*
 Purpose: Real page effect, with controlled async builder; numerical pipeline tested separately.
-File Dependencies: app/bipolar-montage.ts, app/channel-layout.ts, app/display-overlap.ts, app/eeg-core.ts,
-  app/overview-display-policy.ts, app/page.tsx, app/recording-overview.ts, app/trace-centering.ts.
+File Dependencies: app/bipolar-montage.ts, app/channel-layout.ts, app/display-overlap.ts, app/eeg-core.ts, app/overview-display-policy.ts, app/page.tsx, app/recording-overview.ts, app/trace-centering.ts, app/workspace-display.ts, app/workspace-source-read.ts.
 */
 
 
@@ -17,9 +16,14 @@ import { channelGroupOrder } from "../app/channel-layout.ts";
 import { centerDisplayWindow } from "../app/trace-centering.ts";
 import { retainDisplayOverlap } from "../app/display-overlap.ts";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-display.ts", import.meta.url), "utf8"),
+  await readFile(new URL("../app/workspace-source-read.ts", import.meta.url), "utf8")
+].join("\n");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map();
+/** Indexes production syntax nodes used by the harness. */
 function collect(node) {
   if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) declarations.set(node.name.text, node);
   ts.forEachChild(node, collect);
@@ -30,13 +34,14 @@ while (refreshEffect && !(ts.isCallExpression(refreshEffect) && refreshEffect.ex
 assert.ok(refreshEffect);
 const extracted = [
   ...["EMPTY_DISPLAY", "FLATLINE_DISPLAY_MERGE_GAP_SECONDS"].map((name) => `const ${declarations.get(name).getText(syntax)};`),
-  ...["clamp", "isAbortFailure", "readMatlabSourceWindow"].map((name) => declarations.get(name).getText(syntax)),
+  ...["clamp", "isAbortFailure", "readMatlabSourceWindow"].map((name) => declarations.get(name).getText(syntax).replace(/^export /, "")),
   ...["displaySettingsKey", "overviewPlanForView", "overviewDisplayPolicy", "overviewRefreshRevision"].map((name) => `const ${declarations.get(name).getText(syntax)};`),
   `${refreshEffect.getText(syntax)};`,
 ].join("\n");
 const effectCode = ts.transpileModule(extracted, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+/** Creates a source envelope returned by the simulated reader. */
 function rawEnvelope(source, value = 10) {
   const count = source.meta.channelCount, buckets = 2048;
   return { startSec: 0, durationSec: source.meta.durationSec, bucketDurationSec: source.meta.durationSec / buckets,
@@ -48,6 +53,7 @@ function rawEnvelope(source, value = 10) {
     gaps: Array.from({ length: count }, () => new Uint8Array(buckets)) };
 }
 
+/** Creates prepared samples for the requested display window. */
 function processedFixture(request, value) {
   const { source, channelIndices: indices, startSec, durationSec } = request;
   const count = 64;
@@ -61,6 +67,7 @@ function processedFixture(request, value) {
     flatlineRegions: [], warnings: [], byteLength: indices.length * count * 25 };
 }
 
+/** Runs the live refresh effect with controlled worker responses and observable display publications. */
 async function harness({ duration = 300, coarse = false, verifying = true, rawDetail = false, readerMetrics = true } = {}) {
   const source = await RawDatSource.create(new File([new Int16Array(100)], "synthetic.dat"), { sampleRate: 10, channelCount: 2, channelLabels: ["A1", "A2"] });
   Object.assign(source.meta, { sampleRate: 1000, sampleRates: [1000, 1000], durationSec: 21600, byteLength: 1024 ** 3 });

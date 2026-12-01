@@ -1,7 +1,6 @@
 /*
 Purpose: Exercise the real tutorial component's controls with inert workspace/DOM boundaries.
-File Dependencies: app/directory-sessions.tsx, app/page.tsx, app/shortcuts.ts, app/tutorial-center.tsx,
-  app/tutorial-events.ts, app/tutorials.ts.
+File Dependencies: app/directory-sessions.tsx, app/page.tsx, app/shortcuts.ts, app/spectrogram-panel.tsx, app/tutorial-center.tsx, app/tutorial-events.ts, app/tutorials.ts.
 */
 
 
@@ -26,17 +25,20 @@ const compiled = ts.transpileModule(component.getText(syntax), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
+/** Collects syntax nodes in traversal order for later assertions. */
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== "object") return [];
   return [tree, ...nodes(tree.props?.children)];
 }
+/** Flattens rendered React children to their visible text. */
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join("");
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
   return tree?.props ? text(tree.props.children) : "";
 }
 
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(overrides = {}) {
   let hookIndex = 0;
   const slots = [];
@@ -131,11 +133,14 @@ function harness(overrides = {}) {
   return api;
 }
 
+const spectrogramPanel = await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8");
+
 test("every tutorial topic has unique lessons, valid steps, and real workspace anchors", () => {
   const ids = catalog.tutorialLessons.map((lesson) => lesson.id);
   assert.equal(new Set(ids).size, ids.length);
   const anchors = new Set();
-  const pageSyntax = ts.createSourceFile("workspace.tsx", `${page}\n${directorySessions}\n${extraSurfaces}`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const pageSyntax = ts.createSourceFile("workspace.tsx", `${page}\n${directorySessions}\n${extraSurfaces}\n${spectrogramPanel}`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  /** Indexes production syntax nodes used by the harness. */
   function collect(node) {
     if (ts.isJsxAttribute(node) && node.name.getText(pageSyntax) === "data-tutorial") {
       const collectStrings = (value) => {
@@ -215,7 +220,7 @@ test("contextual spectrogram help selects its topic and reveals hidden controls 
   assert.doesNotMatch(ui.markup(), />Show this area</, "reveal is offered only while the area is hidden");
   assert.doesNotMatch(ui.markup(), />Do it for me</);
   assert.match(page, /onHelp=\{\(\) => \{ setHelpTopic\("spectrogram"\); setShowHelp\(true\); \}\}/);
-  assert.match(page, /onClick=\{onHelp\} aria-label="Open spectrogram tutorials"/);
+  assert.match(spectrogramPanel, /onClick=\{onHelp\} aria-label="Open spectrogram tutorials"/);
   assert.doesNotMatch(page, /showSpectrogramHelp|help-sections/);
 });
 
@@ -404,11 +409,13 @@ test("topic keyboard navigation wraps and ignores unrelated shortcuts", () => {
   assert.equal(catalog.tutorialTabIndex("Escape", 0), null);
 });
 
+/** Computes the area shared by the coach and its target rectangles. */
 function overlapArea(a, b) {
   return Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left))
     * Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
 }
 
+/** Returns the projected rectangle occupied by the tutorial coach. */
 function coachBounds(ui) {
   const { maxHeight, ...position } = ui.coach().props.style;
   return { ...position, height: Math.min(ui.coachHeight, maxHeight) };
@@ -462,6 +469,7 @@ test("constrained placement covers the globally smallest target area, including 
   }
 });
 
+/** Builds a pointer event for the interaction being exercised. */
 function pointer(overrides = {}) {
   return {
     pointerId: 1, isPrimary: true, button: 0, clientX: 940, clientY: 400,

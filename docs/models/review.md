@@ -76,9 +76,34 @@ classDiagram
   <<type>> T3
   class T4["ReviewOutputDirectory"]
   <<type>> T4
+  class T5["TrackId"]
+  <<type>> T5
+  class T6["Geometry"]
+  <<type>> T6
+  class T7["AnnotationStatus"]
+  <<type>> T7
+  class T8["Reliability"]
+  <<type>> T8
+  class T9["AnnotationOrigin"]
+  <<type>> T9
+  class T10["LabelDefinition"]
+  <<type>> T10
+  class T11["ChannelScope"]
+  <<type>> T11
   T2 ..> T0 : type reference
   T2 ..> T1 : type reference
   T4 ..> T3 : type reference
+  T10 ..> T5 : type reference
+  T10 ..> T6 : type reference
+```
+
+```mermaid
+classDiagram
+  class T0["SnapMode"]
+  <<type>> T0
+  class T1["Annotation"]
+  <<type>> T1
+  T1 ..> T0 : type reference
 ```
 
 ## LabelTypeAnnotation
@@ -471,4 +496,156 @@ Source: [app/review-workspace.ts](../../app/review-workspace.ts). Kind: type.
 
 ```typescript
 export type ReviewOutputDirectory = { getFileHandle(name: string, options?: { create: boolean }): Promise<ReviewFile> };
+```
+
+## TrackId
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type TrackId = "context" | "windowed" | "instance";
+```
+
+## Geometry
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type Geometry = "point" | "interval" | "window" | "session";
+```
+
+## AnnotationStatus
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type AnnotationStatus = "draft" | "committed" | "suggestion";
+```
+
+## Reliability
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type Reliability = "gold" | "silver" | "bronze" | "gray";
+```
+
+## AnnotationOrigin
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type AnnotationOrigin = "manual" | "imported" | "detector" | "legacy";
+```
+
+## LabelDefinition
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type LabelDefinition = {
+  id: string;
+  name: string;
+  short: string;
+  color: string;
+  geometry: Geometry;
+  track: TrackId;
+  defaultDuration: number;
+  category: "Context" | "Seizure" | "Rhythmic / periodic" | "Ictal pathology" | "Sleep stage" | "Other";
+  hidden?: boolean;
+  dictionaryLabel?: DictionaryLabel;
+};
+```
+
+## ChannelScope
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type ChannelScope = {
+  displayLabel: string;
+  montage: MontageMode;
+  primarySourceIndex: number;
+  sourceIndices: number[];
+  sourceLabels: string[];
+};
+```
+
+## SnapMode
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type SnapMode = "none" | "1s" | "100ms" | "sample";
+```
+
+## Annotation
+
+Source: [app/workspace-annotations.ts](../../app/workspace-annotations.ts). Kind: type.
+
+```typescript
+export type Annotation = {
+  id: string;
+  labelId: string;
+  start: number;
+  end: number;
+  track: TrackId;
+  geometry: Geometry;
+  channels: number[];
+  confidence: number;
+  reliability: Reliability;
+  origin: AnnotationOrigin;
+  reviewer: string;
+  notes: string;
+  status: AnnotationStatus;
+  candidateId?: string;
+  /** Original recording evidence survives edits, recovery, and exports unchanged. */
+  recordingLabel?: RecordingLabel;
+  sourceLabel?: string;
+  dictionaryLabel?: DictionaryLabel;
+  channelScope?: ChannelScope;
+  /** Plot-axis seconds stay authoritative; this records their source-grid offset. */
+  sourceTimeOffsetSec?: number;
+  /** Preserve the creation grid for later movement, including unscoped mixed-rate labels. */
+  timingSampleRateHz?: number;
+  revisions?: Array<{
+    revision: number;
+    committedAt: string;
+    labelId: string;
+    start: number;
+    end: number;
+    confidence: number;
+    reviewer: string;
+    notes: string;
+    reliability: Reliability;
+    origin: AnnotationOrigin;
+    geometry: Geometry;
+    track: TrackId;
+    channels: number[];
+    channelScope?: ChannelScope;
+    sourceHash: string;
+    sourceContentHash: string;
+    candidateId?: string;
+    displaySnapshot: {
+      montage: MontageMode;
+      filters: DisplayFilterSettings;
+      gain: number;
+      snapMode: SnapMode;
+      timingConvention?: "matlab-window";
+      traceDisplayMode: TraceDisplayMode;
+      selectedSourceChannels: number[];
+    };
+    sourceSnapshot: {
+      format: RecordingMeta["format"];
+      durationSec: number;
+      sampleRates: number[];
+      assumptions: string[];
+      warnings: string[];
+      interpretation?: Record<string, unknown>;
+    };
+  }>;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+};
 ```

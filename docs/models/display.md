@@ -217,18 +217,30 @@ classDiagram
   <<type>> T4
   class T5["TraceCenterWindow"]
   <<type>> T5
-  class T6["TraceGeometryProjection"]
-  <<interface>> T6
-  class T7["WaveformGeometrySummary"]
+  class T6["WaveformCanvasInputs"]
+  <<type>> T6
+  class T7["TraceGeometryProjection"]
   <<interface>> T7
-  class T8["WaveformGeometryBudget"]
+  class T8["WaveformGeometrySummary"]
   <<interface>> T8
-  class T9["EnvelopeTraceRenderMode"]
-  <<type>> T9
-  class T10["GroupedExtremaVisitor"]
+  class T9["WaveformGeometryBudget"]
+  <<interface>> T9
+  class T10["EnvelopeTraceRenderMode"]
   <<type>> T10
-  class T11["NormalizedVerticalViewport"]
-  <<interface>> T11
+  class T11["GroupedExtremaVisitor"]
+  <<type>> T11
+```
+
+```mermaid
+classDiagram
+  class T0["NormalizedVerticalViewport"]
+  <<interface>> T0
+  class T1["DisplayWindow"]
+  <<type>> T1
+  class T2["InspectionBox"]
+  <<type>> T2
+  class T3["TraceDisplayMode"]
+  <<type>> T3
 ```
 
 ## BipolarMontageKind
@@ -1366,6 +1378,45 @@ type TraceCenterWindow = {
 };
 ```
 
+## WaveformCanvasInputs
+
+Source: [app/use-waveform-canvas.ts](../../app/use-waveform-canvas.ts). Kind: type.
+
+```typescript
+type WaveformCanvasInputs = {
+  activeCandidateTime: number | null;
+  activeCandidateVisible: boolean;
+  activeSessionContentView: "recording" | "structure";
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  channelRowLayout: ChannelRowLayout;
+  channelScrollOffsetRef: RefObject<number>;
+  channelSelectionActive: boolean;
+  display: DisplayWindow;
+  displayAnnotations: Annotation[];
+  displaySettingsKey: string;
+  expandedChannels: boolean;
+  focusedChannel: number;
+  gain: number;
+  hasRecording: boolean;
+  labelLibrary: LabelLibrary;
+  labelsVisible: boolean;
+  legacyRawCountDisplay: boolean;
+  markOnset: number | null;
+  meta: RecordingMeta;
+  montage: MontageMode;
+  setWaveformWidth: Dispatch<SetStateAction<number>>;
+  spectrogramChannels: number[];
+  timebase: number;
+  traceDisplayMode: TraceDisplayMode;
+  viewStart: number;
+  waveDrawRef: RefObject<() => void>;
+  waveformFrameRef: RefObject<HTMLCanvasElement | null>;
+  waveformScrollRef: RefObject<HTMLDivElement | null>;
+  waveformVerticalViewport: NormalizedVerticalViewport | null;
+  waveformWidthRef: RefObject<number>;
+};
+```
+
 ## TraceGeometryProjection
 
 Source: [app/waveform-geometry.ts](../../app/waveform-geometry.ts). Kind: interface.
@@ -1445,4 +1496,78 @@ export interface NormalizedVerticalViewport {
   top: number;
   bottom: number;
 }
+```
+
+## DisplayWindow
+
+Source: [app/workspace-display.ts](../../app/workspace-display.ts). Kind: type.
+
+```typescript
+export type DisplayWindow = {
+  /** Wider prepared data used by continuously scrolling playback. */
+  playbackBuffer?: boolean;
+  /** Processing identity prevents old values appearing under newly selected controls. */
+  settingsKey?: string;
+  data: SignalSamples[];
+  /** Recording references stay fixed during panning, progressive loads, and painting. */
+  traceBaselines: number[];
+  recordingAnchored?: boolean;
+  /** Exact source extrema retained for clipping and dropout metadata. */
+  envelopes: Array<{
+    minima: SignalSamples;
+    maxima: SignalSamples;
+    gaps: Uint8Array;
+    variation?: Float32Array;
+    startSec: number;
+    bucketDurationSec: number;
+  } | null>;
+  labels: string[];
+  sampleRates: number[];
+  sourceSampleRates: number[];
+  sourceStartSampleIndices?: (number | null)[];
+  timingConvention?: "matlab-window";
+  /** Absolute time represented by sample zero for each displayed row. */
+  startSecs: number[];
+  units: string[];
+  sourceIndices: number[][];
+  primarySourceIndices: number[];
+  warnings: string[];
+  viewStart: number;
+  /** Requested duration used to prepare this display, not an inferred sample count. */
+  viewDuration?: number;
+  flatlineRegions: Array<{ startSec: number; endSec: number }>;
+  /** Only present while drawing a progressively indexed recording overview. */
+  indexedThroughSec?: number;
+  /** A coarse preview is usable while the requested finer grid is still loading. */
+  refiningOverview?: boolean;
+  processingThroughSec?: number;
+  /** Absolute start of the unread tail, never represented as a flat signal. */
+  unreadAfterSec?: number;
+};
+```
+
+## InspectionBox
+
+Source: [app/workspace-display.ts](../../app/workspace-display.ts). Kind: type.
+
+```typescript
+export type InspectionBox = {
+  dragged: boolean;
+  start: number;
+  end: number;
+  startRow: number;
+  endRow: number;
+  top: number;
+  bottom: number;
+  channelLabels: string[];
+  sourceIndices: number[];
+};
+```
+
+## TraceDisplayMode
+
+Source: [app/workspace-display.ts](../../app/workspace-display.ts). Kind: type.
+
+```typescript
+export type TraceDisplayMode = "clamped" | "overlap";
 ```

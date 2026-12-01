@@ -1,7 +1,6 @@
 /*
 Purpose: Checks zoom history behavior with deterministic fixtures and controlled runtime boundaries.
-File Dependencies: app/bipolar-montage.ts, app/channel-layout.ts, app/display-gain.ts, app/page.tsx,
-  app/shortcuts.ts, app/waveform-viewport.ts, app/zoom-history.ts.
+File Dependencies: app/bipolar-montage.ts, app/channel-layout.ts, app/display-gain.ts, app/page.tsx, app/shortcuts.ts, app/spectrogram-panel.tsx, app/waveform-viewport.ts, app/zoom-history.ts.
 */
 
 
@@ -78,10 +77,15 @@ test("no-op controls preserve redo and the shared history stays bounded", () => 
 });
 
 // Execute the actual page handlers, with React and browser state only as boundaries.
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = [
+  await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  await readFile(new URL("../app/spectrogram-panel.tsx", import.meta.url), "utf8")
+].join("\n");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+/** Finds a production declaration by name and exposes it to the harness. */
 function declaration(name) {
   let result;
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
     if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === name) result = `const ${node.getText(syntax)};`;
     ts.forEachChild(node, visit);
@@ -90,11 +94,13 @@ function declaration(name) {
   assert.ok(result, `${name} exists`);
   return result;
 }
+/** Compiles selected production code against the harness bindings. */
 function compile(source, scope, result) {
   const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   return new Function(...Object.keys(scope), `${compiled}\nreturn ${result};`)(...Object.values(scope));
 }
 
+/** Executes production workspace handlers with controlled React state. */
 function workspace(overrides = {}) {
   const refs = {
     zoomViewRef: { current: initialView() }, viewStartRef: { current: 30 },
@@ -283,6 +289,7 @@ test("compact group rows, hit tests, scroll, and box zoom share the actual displ
 
 test("first recording mount and panel resizes measure the actual waveform height for channel labels", () => {
   let effect;
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useLayoutEffect"
       && node.arguments[0]?.getText(syntax).includes("setChannelViewportHeight")
@@ -486,6 +493,7 @@ test("session snapshots preserve zoom axes with their own histories; new recordi
 
 test("restoring an expanded session waits for rows before restoring its scroll offset", () => {
   let effect;
+  /** Walks the parsed source to find the production code used by this harness. */
   function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(syntax) === "useLayoutEffect"
       && node.arguments[0]?.getText(syntax).includes("const scrollTop = pendingZoomScrollRef.current")) effect = node.arguments[0].getText(syntax);

@@ -43,6 +43,7 @@ test("gain buttons reach both bounds without getting stuck or floating-point noi
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let commit, toolbar;
+/** Walks the parsed source to find the production code used by this harness. */
 function visit(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(syntax) === "commitGainInput") commit = node.getText(syntax);
   if (ts.isJsxElement(node) && node.openingElement.attributes.properties.some((attribute) => attribute.getText(syntax) === 'className="gain-control"')) toolbar = node.getText(syntax);
@@ -53,10 +54,12 @@ assert.ok(commit && toolbar);
 const code = ts.transpileModule(`const ${commit}; const toolbar = ${toolbar};`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
 }).outputText;
+/** Collects matching React elements, including nested children. */
 function elements(tree) {
   if (Array.isArray(tree)) return tree.flatMap(elements);
   return tree?.props ? [tree, ...elements(tree.props.children)] : [];
 }
+/** Finds the named control in the rendered test tree. */
 function control(gain = 1, overrides = {}) {
   const changes = [];
   const scope = {

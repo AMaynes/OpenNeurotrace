@@ -19,11 +19,13 @@ const code = ts.transpileModule(source, { compilerOptions: {
 const require = createRequire(import.meta.url);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const text = tree => Array.isArray(tree) ? tree.map(text).join("") : typeof tree === "string" || typeof tree === "number" ? String(tree) : text(tree?.props?.children ?? []);
+/** Collects syntax nodes in traversal order for later assertions. */
 function nodes(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap(child => nodes(child, predicate));
   if (!tree?.props) return [];
   return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props.children, predicate)];
 }
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(mode = "update", scan = async () => {}) {
   let cursor = 0, dirty = false;
   const hooks = [], effects = [], actions = [], scans = [], exports = {};

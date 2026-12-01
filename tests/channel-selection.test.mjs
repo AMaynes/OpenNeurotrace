@@ -12,12 +12,16 @@ import { buildChannelRowLayout, channelPlotGeometry, channelRowFromFraction } fr
 const page=await readFile(new URL('../app/page.tsx',import.meta.url),'utf8');
 const tree=ts.createSourceFile('page.tsx',page,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const nodes=[];
+/** Visits each syntax node so the harness can locate production declarations. */
 function walk(node){nodes.push(node);ts.forEachChild(node,walk);}walk(tree);
+/** Extracts and evaluates a named production initializer. */
 function variable(name){return nodes.find(node=>ts.isVariableDeclaration(node)&&node.name.getText(tree)===name).initializer.getText(tree);}
+/** Compiles selected production code against the harness bindings. */
 function compile(expression,scope){
  const js=ts.transpile(`const handler=${expression};`,{target:ts.ScriptTarget.ES2022});
  return new Function(...Object.keys(scope),js+'\nreturn handler;')(...Object.values(scope));
 }
+/** Sets up controlled inputs and captures state or output from the code under test. */
 function harness(hit=3,readable=true,options={}){
  const state={sources:[0,1,2],active:true,focused:0,cursor:null,selection:null,markOnset:null,annotations:[],zooms:[],notices:[]};
  const rect={left:20,top:100,width:1000,height:600,right:1020,bottom:700};

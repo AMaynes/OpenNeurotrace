@@ -12,6 +12,7 @@ import { mergeAdjacentEnvelopeWindows } from "../app/envelope-cache.ts";
 import { buildRawDatEnvelopeWindow } from "../app/raw-dat-envelope.ts";
 import { matWriter } from "./fixtures/legacy-mat.mjs";
 
+/** Loads a synthetic signal source from the MAT fixture. */
 async function matSource(channels, sampleRate = 4, options = {}) {
   const writer = matWriter();
   const sampleCount = channels[0].length;

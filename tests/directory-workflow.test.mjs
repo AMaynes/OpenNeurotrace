@@ -25,6 +25,7 @@ const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8")
 const syntax = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map();
 let queueEffect;
+/** Indexes production syntax nodes used by the harness. */
 function collect(node) {
   if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
     declarations.set(node.name.text, node);
@@ -38,17 +39,20 @@ function collect(node) {
 collect(syntax);
 assert.ok(queueEffect, "find the actual queued directory import effect");
 
+/** Finds a production declaration by name and exposes it to the harness. */
 function declaration(name) {
   const node = declarations.get(name);
   assert.ok(node, `find actual page declaration ${name}`);
   return ts.isFunctionDeclaration(node) ? node.getText(syntax) : `const ${node.getText(syntax)};`;
 }
+/** Turns the selected production expression into code executable with injected bindings. */
 function executable(code, result, env) {
   const javascript = ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
   return new Function(...Object.keys(env), `${javascript}\nreturn ${result};`)(...Object.values(env));
 }
+/** Returns a production handler bound to the test environment. */
 function handler(name, env, helpers = []) {
   return executable([...helpers, name].map(declaration).join("\n"), name, { reviewerProfileId: "", portableReviewFile: null, pendingAnnotationCsv: null, activeReviewIdentity: undefined,
     sessionTabs: [], directoryCatalogWorkspacesRef: { current: new Map() },
@@ -56,17 +60,20 @@ function handler(name, env, helpers = []) {
     window: { requestAnimationFrame: (callback) => callback(), setTimeout: (callback) => callback() },
     reviewViewArrival: null, directoryCatalogs: [], directoryReviewCache, isReviewCsv, loadDirectoryReviewCsvs, ...env });
 }
+/** Provides a React state pair whose updates are observable in the test. */
 function state(env, key, initial) {
   env[key] = initial;
   env[`set${key[0].toUpperCase()}${key.slice(1)}`] = (value) => {
     env[key] = typeof value === "function" ? value(env[key]) : value;
   };
 }
+/** Constructs a browser File with the supplied relative path. */
 function fileAt(path, bytes = new Uint8Array(256)) {
   const file = new File([bytes], path.split("/").at(-1));
   Object.defineProperty(file, "webkitRelativePath", { value: path });
   return file;
 }
+/** Creates a file that fails if the workflow unexpectedly reads its contents. */
 function unreadableFile(path) {
   const file = fileAt(path);
   for (const method of ["arrayBuffer", "text", "slice", "stream"]) {
@@ -76,6 +83,7 @@ function unreadableFile(path) {
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+/** Runs the import staging workflow with captured selection state. */
 function stageHarness(format = null) {
   const calls = [];
   const env = { importBusyRef: { current: false }, DirectoryImportError, classifyRecordingSelection, completeStagedMatDatSelection, isUnmappedDatSelection,
@@ -278,12 +286,15 @@ test("drop routing holds its busy guard through asynchronous discovery and relea
   }
 });
 
+/** Models a drop payload exposing browser file-system entries. */
 function transferWithEntries(entries) {
   return { files: [], items: entries.map((entry) => ({ kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null })) };
 }
+/** Models a dropped file entry that supplies its file through a callback. */
 function droppedFileEntry(file, onRead = () => {}) {
   return { name: file.name, isFile: true, isDirectory: false, file: (resolve) => { onRead(); resolve(file); } };
 }
+/** Models batched directory entries returned by the drop reader. */
 function droppedDirectoryEntry(name, children, onRead = () => {}) {
   return { name, isFile: false, isDirectory: true, createReader: () => {
     onRead();
@@ -420,6 +431,7 @@ test("selecting a MAT and DAT together routes one session through the existing f
   assert.equal(h.env.stagedDirectoryPlan, null);
 });
 
+/** Runs directory opening with instrumented session transitions. */
 function openHarness({ hasRecording = true } = {}) {
   const plan = planDirectoryImport([unreadableFile("root/a.edf"), unreadableFile("root/b.edf"), unreadableFile("root/dataset_description.json")], "edf");
   const prior = { primaryFile: unreadableFile("prior.edf"), hasRecording, annotations: [{ id: "saved-review" }] };
@@ -685,6 +697,7 @@ test("queued directory session receives ancestor metadata but never another sess
   assert.deepEqual(new Set(h.env.queuedDirectoryOpen.files), new Set([first, shared, own]));
 });
 
+/** Provides observable directory queue state and review callbacks. */
 function queueHarness({ status = { state: "loaded" }, reject = false } = {}) {
   const request = { sessionId: "target-tab", recordingId: "recording", catalogId: "catalog", format: "mat-dat", files: [fileAt("synthetic.dat")] };
   const calls = [];
@@ -700,6 +713,7 @@ function queueHarness({ status = { state: "loaded" }, reject = false } = {}) {
   return { env, request, calls, effect: () => executable(`const effect = ${queueEffect};`, "effect", env) };
 }
 
+/** Runs directory navigation with controlled file and event state. */
 function navigationHarness() {
   const h = openHarness();
   const { env, plan, prior, calls } = h;
@@ -949,6 +963,7 @@ test("a superseded directory request cannot import into or update the replacemen
 
 const importHelpers = ["SUPPORTED_RECORDING_EXTENSIONS", "SIGNAL_ERROR_CODES", "LEGACY_SEIZURE_EVENT_TERMS",
   "recordingExtension", "validateUploadSelection", "choosePrimaryRecording", "uploadErrorFrom", "portablePathParts", "isLegacySeizureCandidate"];
+/** Injects importer dependencies and records requested state changes. */
 function importHarness(overrides = {}) {
   const loaded = [];
   const contexts = [];
