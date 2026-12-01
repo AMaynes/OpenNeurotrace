@@ -69,9 +69,9 @@ function repositoryMap(files) {
     "| `tests/` | Tests by feature, synthetic fixtures, and an optional benchmark |",
     "| `docs/` | Project reference, editable models, and screenshots |",
     "| `assets/` | Source assets copied into both release builds |",
-    "| `config/` | Build support, documentation checks, and optional database migrations |",
+    "| `config/` | Pages, lint, CSS, database, and documentation tooling |",
   ].join("\n") + "\n";
-  text += "\nRoot manifests and tool configuration stay where the tools discover them. Build output and local investigation files are ignored.\n";
+  text += "\nThe npm manifests, TypeScript config, and vinext's Vite entry are discovered at the root. Build output and local investigation files are ignored.\n";
 
   for (const [owner, entries] of sections) {
     text += `\n## ${owner === "." ? "Root files" : owner}\n\n| File | Responsibility |\n| --- | --- |\n`;

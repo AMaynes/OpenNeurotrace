@@ -30,20 +30,20 @@ The [manifest](../package.json) and [lockfile](../package-lock.json) are authori
 | react | 19.2.6 | Runtime UI; src/features/workspace/workspace.tsx |
 | react-dom | 19.2.6 | Browser mount; src/app/pages-client.tsx |
 | @cloudflare/vite-plugin | 1.37.1 | Optional Worker build adapter |
-| @tailwindcss/postcss | 4.2.1 | CSS build integration; postcss.config.mjs |
+| @tailwindcss/postcss | 4.2.1 | CSS build integration; config/postcss.config.mjs |
 | @types/node | 22.19.19 | Compile-time Node declarations |
 | @types/react | 19.2.14 | Compile-time React declarations |
 | @types/react-dom | 19.2.3 | Compile-time DOM renderer declarations |
-| @vitejs/plugin-react | 6.0.2 | Static React compilation; vite.pages.config.ts |
+| @vitejs/plugin-react | 6.0.2 | Static React compilation; config/vite.pages.config.ts |
 | @vitejs/plugin-rsc | 0.5.26 | Retained server-component build |
-| drizzle-kit | 0.31.10 | Optional schema generation; drizzle.config.ts |
-| eslint | 9.39.4 | Source lint; eslint.config.mjs |
+| drizzle-kit | 0.31.10 | Optional schema generation; config/drizzle.config.ts |
+| eslint | 9.39.4 | Source lint; config/eslint.config.mjs |
 | eslint-config-next | 16.2.6 | React/Next lint rules |
 | react-server-dom-webpack | 19.2.6 | Retained server-component transport |
 | tailwindcss | 4.2.1 | Style compilation; src/app/globals.css |
 | typescript | 5.9.3 | Type checks, test harnesses, source inventories |
 | vinext | 0.0.50 | Retained app/Worker build; vite.config.ts |
-| vite | 8.0.13 | Static build/preview; vite.pages.config.ts |
+| vite | 8.0.13 | Static build/preview; config/vite.pages.config.ts |
 | wrangler | 4.92.0 | Cloudflare tooling; live bindings untested |
 | Node / npm | Node ≥22.13; npm unpinned | Build/test host; local and CI versions in platform table |
 | Browser APIs | Browser-defined | File/Blob, Workers, Canvas, streams, localStorage, IndexedDB, performance observers; availability varies |

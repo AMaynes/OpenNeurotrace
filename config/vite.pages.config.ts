@@ -1,6 +1,6 @@
 /*
 Purpose: Reproducible, browser-only GitHub Pages build.
-File Dependencies: assets/, index.html.
+File Dependencies: assets/, config/postcss.config.mjs, src/app/index.html.
 */
 
 
@@ -14,22 +14,22 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-/** Resolves a project-relative path against this build configuration. */
-const projectFile = (relativePath: string) =>
+/** Resolves local paths independently of the shell's working directory. */
+const configPath = (relativePath: string) =>
   fileURLToPath(new URL(relativePath, import.meta.url));
 
 export default defineConfig({
+  root: configPath("../src/app"),
+  envDir: configPath(".."),
   base: "./",
   plugins: [react()],
-  publicDir: projectFile("./assets"),
+  publicDir: configPath("../assets"),
+  css: { postcss: configPath(".") },
   build: {
     assetsDir: "assets",
     cssCodeSplit: true,
     emptyOutDir: true,
-    outDir: projectFile("./pages-dist"),
-    rollupOptions: {
-      input: projectFile("./index.html"),
-    },
+    outDir: configPath("../pages-dist"),
     sourcemap: false,
   },
 });

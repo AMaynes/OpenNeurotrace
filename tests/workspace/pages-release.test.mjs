@@ -77,7 +77,7 @@ test("macOS launcher hosts the static viewer on a chosen loopback port", async (
   assert.match(launcher, /npm run preview:local -- --port "\$PORT"/);
   assert.equal(
     packageJson.scripts["preview:local"],
-    "vite preview --config vite.pages.config.ts --host 127.0.0.1 --strictPort",
+    "vite preview --config config/vite.pages.config.ts --host 127.0.0.1 --strictPort",
   );
 });
 
