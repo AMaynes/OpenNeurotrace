@@ -257,7 +257,7 @@ export function TutorialCenter({ controlBindings = DEFAULT_CONTROLS, open, topic
       <div className="modal tutorial-hub" role="dialog" aria-modal="true" aria-label="Help" aria-labelledby="tutorial-title" tabIndex={-1}>
         <button type="button" className="modal-close" onClick={onClose} aria-label="Close Help">×</button>
         <header className="tutorial-header">
-          <span className="modal-eyebrow">NEUROTRACE / LEARN BY DOING</span>
+          <span className="modal-eyebrow">OpenNeurotrace Help</span>
           <h2 id="tutorial-title">What would you like to do?</h2>
           <p>Pick a lesson. Follow it step by step in your workspace, at your own pace.</p>
           <span className="tutorial-session-progress">{completed.size} / {tutorialLessons.length} walkthroughs completed this visit</span>

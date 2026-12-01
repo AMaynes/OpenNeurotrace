@@ -1,5 +1,5 @@
 {
-  "name": "neurotrace-eeg-studio",
+  "name": "openneurotrace",
   "version": "0.1.0",
   "private": true,
   "engines": {

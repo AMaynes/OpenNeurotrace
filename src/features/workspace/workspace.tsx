@@ -7129,7 +7129,7 @@ export default function Home() {
       <header className="topbar">
         <div className="brand-lockup">
           <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /><i /></span>
-          <div><strong>NEUROTRACE</strong><span>Clinical EEG Studio</span></div>
+          <div><strong>OpenNeurotrace</strong><span>EEG review and annotation</span></div>
         </div>
         <nav className="session-tab-strip" data-tutorial="sessions" data-shortcut-scope="sessionTabs" role="tablist" aria-label="EEG sessions" onKeyDown={(event) => {
           const action = shortcutAction(event, controlBindings, ["sessionTabs"]);
@@ -7916,8 +7916,7 @@ export default function Home() {
           </footer>
           </> : <div className="recording-empty-state">
             <span className="empty-intro">
-              <span className="empty-intro-kicker">NEUROTRACE CLINICAL EEG STUDIO</span>
-              <strong className="empty-intro-title">Welcome to NeuroTrace</strong>
+              <strong className="empty-intro-title">Welcome to OpenNeurotrace</strong>
               <span className="empty-intro-copy">Review and annotate clinical EEG recordings in one focused, browser-based workspace.</span>
               <span className="empty-intro-support">Your recording stays on this device. Select <b>?</b> in the bottom-right for guidance, or use Settings to tailor the workspace. For help or to report bugs, email <a href="mailto:alex.maynes2001@gmail.com">alex.maynes2001@gmail.com</a>.</span>
             </span>
@@ -8058,8 +8057,8 @@ export default function Home() {
           <span className="modal-eyebrow">OPEN RECORDINGS</span>
           <h2>{pendingDat ? "Enter the DAT layout" : "Open recordings"}</h2>
           <p>{pendingDat
-            ? "The signal bytes are ready. Confirm the recording details before NeuroTrace opens them."
-            : "Choose files or a folder. NeuroTrace detects the recording format from your selection."}</p>
+            ? "The signal bytes are ready. Confirm the recording details before opening them."
+            : "Choose files or a folder. OpenNeurotrace detects the recording format from your selection."}</p>
           {folderPreparing && <div className="folder-loading" role="status" aria-live="polite"><span className="loading-spinner" />Loading…</div>}
           <input ref={guidedFilesInputRef} hidden type="file" multiple disabled={importBusy || folderPreparing} onChange={stageDetectedImport} />
           {!pendingDat && <>

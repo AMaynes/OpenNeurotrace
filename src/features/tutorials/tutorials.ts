@@ -1,5 +1,5 @@
 /*
-Purpose: Defines tutorials for the NeuroTrace workspace.
+Purpose: Defines tutorials for the OpenNeurotrace workspace.
 File Dependencies: src/features/tutorials/tutorial-events.ts.
 */
 
@@ -51,7 +51,7 @@ export const tutorialLessons: readonly TutorialLesson[] = [
     description: "Choose the right file format and get your signal on screen.",
     steps: [
       { completeOn: ["import-opened"], assist: { action: "open-import", description: "Open the recording loader." }, title: "Open the file loader", target: "upload", readyTarget: "import", instruction: "Click Upload at the bottom right. This opens the recording loader; it does not upload your files to a server.", unavailable: "Close any other dialog to reach Upload.", tip: "Session tabs keep separate workspaces. Use + first if you want a new, blank session." },
-      { completeOn: ["import-files-ready", "recording-opened"], title: "Choose files or a folder", target: "import-files", fallback: "import-formats", instruction: "Click Files to browse all files. Choose MAT for files that contain waveforms. For paired recordings, choose MAT + DAT and select both the MAT and DAT with the same name before the extension. Select them together or add the matching file in the same loader. Use Folder to include subfolders. NeuroTrace detects recording formats if no card is selected.", unavailable: "Open Upload to reach Files and Folder.", tip: "Drop individual files onto the homepage or workspace. Drop a folder inside the loader." },
+      { completeOn: ["import-files-ready", "recording-opened"], title: "Choose files or a folder", target: "import-files", fallback: "import-formats", instruction: "Click Files to browse all files. Choose MAT for files that contain waveforms. For paired recordings, choose MAT + DAT and select both the MAT and DAT with the same name before the extension. Select them together or add the matching file in the same loader. Use Folder to include subfolders. OpenNeurotrace detects recording formats if no card is selected.", unavailable: "Open Upload to reach Files and Folder.", tip: "Drop individual files onto the homepage or workspace. Drop a folder inside the loader." },
       { completeOn: ["recording-opened"], title: "Open the selection", target: "import-open", fallback: "import", readyTarget: "waveform", instruction: "Click Open selected files or Load N sessions. The first recording opens directly. If your DAT has no usable mapping, provide the sample rate and channel count before opening it.", unavailable: "Choose files or a folder to preview the selection." },
       { title: "Check the recording", target: "waveform", fallback: "import", instruction: "Check channel names, units, and duration once the waveform appears. File labels and the full session overview can finish loading in the background.", unavailable: "Finish the loader to see the recording." },
     ],

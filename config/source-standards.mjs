@@ -15,7 +15,7 @@ const generatedDependencies = new Set(['dist/server/index.js', 'pages-dist/']);
 /** Lists tracked and new authored sources while respecting the repository ignore rules. */
 export function sourceFiles() {
   return [...new Set(cp.execFileSync('git', ['-c', `safe.directory=${process.cwd()}`, 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).trim().split('\n'))]
-    .filter(file => /\.(ts|tsx|mjs|css|html|command|yml)$/.test(file) && fs.existsSync(file));
+    .filter(file => /\.(ts|tsx|mjs|css|html|command|cmd|yml)$/.test(file) && fs.existsSync(file));
 }
 
 /** Resolves static local module and worker references to existing project paths. */
@@ -76,8 +76,8 @@ function main() {
   const errors = [], uncovered = [];
   for (const file of sourceFiles()) {
     const source = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-    const body = source.replace(/^#![^\n]*\n/, '');
-    const header = body.match(/^(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|# Purpose:[^\n]*\n# File Dependencies:[^\n]*)\n\n\n(?=\S)/);
+    const body = source.replace(/^(?:#![^\n]*|@echo off)\n/, '');
+    const header = body.match(/^(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|# Purpose:[^\n]*\n# File Dependencies:[^\n]*|rem Purpose:[^\n]*\nrem File Dependencies:[^\n]*)\n\n\n(?=\S)/);
     if (!header || !/Purpose: .+/.test(header[1]) || !/File Dependencies: .+/.test(header[1])) { errors.push(`${file}: missing header or two-blank-line spacing`); continue; }
     const declared = header[1].match(/File Dependencies:\s*([\s\S]*?)(?:\*\/|-->|$)/)?.[1].trim().replace(/\.$/, '').split(/,\s*/).filter(value => value !== 'None') ?? [];
     for (const dependency of declared) if (!generatedDependencies.has(dependency) && !fs.existsSync(dependency)) errors.push(`${file}: missing dependency ${dependency}`);

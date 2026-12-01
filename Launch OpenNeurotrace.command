@@ -3,12 +3,11 @@
 # File Dependencies: config/package.json, config/setup.mjs, config/vite.pages.config.ts.
 
 
-# Double-click this file in Finder to build and run NeuroTrace on a chosen
+# Double-click this file in Finder to build and run OpenNeurotrace on a chosen
 # localhost port. Keep the Terminal window open while using the viewer.
 
 set -u
 
-APP_TITLE="NeuroTrace Local Viewer"
 DEFAULT_PORT="4173"
 PROJECT_DIR="${0:A:h}"
 PORT=""
@@ -21,7 +20,7 @@ show_alert() {
   /usr/bin/osascript - "$alert_text" <<'APPLESCRIPT' >/dev/null 2>&1
 on run argv
   set alertText to item 1 of argv
-  display alert "NeuroTrace Local Viewer" message alertText as warning
+  display alert "OpenNeurotrace Local Viewer" message alertText as warning
 end run
 APPLESCRIPT
 }
@@ -36,7 +35,7 @@ prompt_for_port() {
 on run argv
   set defaultPort to item 1 of argv
   try
-    set portDialog to display dialog "Enter the localhost port for NeuroTrace (1024–65535)." default answer defaultPort buttons {"Cancel", "Start"} default button "Start" cancel button "Cancel" with title "Launch NeuroTrace"
+    set portDialog to display dialog "Enter the localhost port for OpenNeurotrace (1024–65535)." default answer defaultPort buttons {"Cancel", "Start"} default button "Start" cancel button "Cancel" with title "Launch OpenNeurotrace"
     return text returned of portDialog
   on error number -128
     return "__CANCEL__"
@@ -87,21 +86,21 @@ fi
 command -v node >/dev/null 2>&1 || fail_launch "Node.js 22.13 or newer is required. Install it from nodejs.org, then open this launcher again."
 command -v npm >/dev/null 2>&1 || fail_launch "npm is required. Install the current Node.js release, then open this launcher again."
 node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)' \
-  || fail_launch "NeuroTrace requires Node.js 22.13 or newer."
+  || fail_launch "OpenNeurotrace requires Node.js 22.13 or newer."
 
-node config/setup.mjs || fail_launch "NeuroTrace could not prepare its local configuration."
+node config/setup.mjs || fail_launch "OpenNeurotrace could not prepare its local configuration."
 
 if [[ ! -d node_modules/vite ]]; then
-  print -r -- "Preparing NeuroTrace for its first local launch…"
-  npm ci || fail_launch "NeuroTrace could not install its required local components. Check your internet connection and try again."
+  print -r -- "Preparing OpenNeurotrace for its first local launch…"
+  npm ci || fail_launch "OpenNeurotrace could not install its required local components. Check your internet connection and try again."
 fi
 
 print -r -- "Building the local viewer…"
-npm run build:pages || fail_launch "NeuroTrace could not prepare the local viewer."
+npm run build:pages || fail_launch "OpenNeurotrace could not prepare the local viewer."
 
 LOCAL_URL="http://127.0.0.1:$PORT/"
 print
-print -r -- "NeuroTrace is starting at $LOCAL_URL"
+print -r -- "OpenNeurotrace is starting at $LOCAL_URL"
 print -r -- "Keep this window open. Press Control-C here to stop the local viewer."
 print
 
@@ -127,9 +126,9 @@ if [[ -n "$opener_pid" ]]; then
 fi
 
 if (( server_status == 130 || server_status == 143 )); then
-  print -r -- "NeuroTrace stopped."
+  print -r -- "OpenNeurotrace stopped."
   exit 0
 fi
 if (( server_status != 0 )); then
-  fail_launch "The local NeuroTrace server stopped unexpectedly."
+  fail_launch "The local OpenNeurotrace server stopped unexpectedly."
 fi

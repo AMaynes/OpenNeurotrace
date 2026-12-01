@@ -22,14 +22,14 @@ async function render() {
   );
 }
 
-test("renders the NeuroTrace clinical EEG workspace", async () => {
+test("renders the OpenNeurotrace EEG workspace", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /<title>NeuroTrace — Clinical EEG Studio<\/title>/i);
-  assert.match(html, /NEUROTRACE/);
-  assert.match(html, /Clinical EEG Studio/);
+  assert.match(html, /<title>OpenNeurotrace<\/title>/i);
+  assert.match(html, /<strong>OpenNeurotrace<\/strong>/);
+  assert.match(html, /EEG review and annotation/);
   assert.match(html, /Workspace sections/);
   assert.match(html, /id="workspace-tab-info"[^>]*>Info<\/button>/);
   assert.doesNotMatch(html, /Folder\/File Info|Window Info/);
@@ -71,7 +71,7 @@ test("ships product source without starter preview artifacts", async () => {
   assert.doesNotMatch(page, /fileFingerprint/);
   assert.doesNotMatch(page, /> Cursor<\/button>|> Select<\/button>|Manage ontology/);
   assert.doesNotMatch(page, /Source \/ reliability|Candidate queue|Event labels/);
-  assert.match(layout, /NeuroTrace — Clinical EEG Studio/);
+  assert.match(layout, /OpenNeurotrace/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await assert.rejects(access(new URL("../../src/app/_sites-preview", import.meta.url)));
   await access(new URL("../../assets/og.png", import.meta.url));
@@ -115,7 +115,7 @@ test("ships a load-first state and accessible workspace dialogs", async () => {
   const emptyEnd = page.indexOf("</div>}", emptyStart);
   assert.ok(emptyStart >= 0 && emptyEnd > emptyStart, "a dedicated empty-recording surface is shipped");
   const emptyState = page.slice(emptyStart, emptyEnd);
-  assert.match(emptyState, /Welcome to NeuroTrace/, "the empty state introduces the workspace before file selection");
+  assert.match(emptyState, /Welcome to OpenNeurotrace/, "the empty state introduces the workspace before file selection");
   assert.match(emptyState, /Load (?:(?:a|an EEG) )?recording to begin/i, "the empty state has a direct load action");
   assert.match(emptyState, /EDF[\s\S]*MAT/i, "the empty state identifies supported EEG formats");
   assert.match(emptyState, /stays on this device[\s\S]*bottom-right for guidance/i, "the introduction points users to privacy and help information");

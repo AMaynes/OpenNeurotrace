@@ -1,5 +1,5 @@
 /*
-Purpose: Defines NeuroTrace document metadata, viewport policy, and root HTML shell.
+Purpose: Defines OpenNeurotrace document metadata, viewport policy, and root HTML shell.
 File Dependencies: src/app/globals.css.
 */
 
@@ -15,16 +15,16 @@ export async function generateMetadata(): Promise<Metadata> {
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.includes("localhost") ? "http" : "https");
   const origin = `${protocol}://${host}`;
   const image = new URL("/og.png", origin).toString();
-  const title = "NeuroTrace — Clinical EEG Studio";
+  const title = "OpenNeurotrace";
   const description = "A browser-based workspace for reviewing and annotating EDF and MAT EEG recordings.";
   return {
     title,
     description,
-    applicationName: "NeuroTrace",
+    applicationName: "OpenNeurotrace",
     keywords: ["EEG", "SEEG", "EDF", "electrophysiology", "annotation", "seizure forecasting"],
-    alternates: { canonical: "https://amaynes.github.io/neurotrace-eeg-studio/" },
+    alternates: { canonical: "https://amaynes.github.io/OpenNeurotrace/" },
     other: { "neurotrace-release": "public-v3" },
-    openGraph: { title, description, type: "website", images: [{ url: image, width: 1731, height: 909, alt: "NeuroTrace clinical EEG annotation workspace" }] },
+    openGraph: { title, description, type: "website", images: [{ url: image, width: 1731, height: 909, alt: "OpenNeurotrace EEG review workspace" }] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }

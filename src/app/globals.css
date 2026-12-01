@@ -1761,14 +1761,6 @@ textarea:focus-visible {
   justify-content: center;
   padding: clamp(30px, 6vh, 72px) clamp(24px, 7vw, 96px);
 }
-.empty-intro-kicker {
-  margin-bottom: 16px;
-  color: var(--mint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .18em;
-}
 .empty-intro-title {
   color: #edfaf6;
   font-size: clamp(30px, 3.2vw, 48px);

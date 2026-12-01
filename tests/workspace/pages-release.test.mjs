@@ -1,11 +1,13 @@
 /*
 Purpose: Protects the static GitHub Pages artifact contract.
-File Dependencies: Launch NeuroTrace.command, config/package.json, pages-dist/.
+File Dependencies: Launch OpenNeurotrace.cmd, Launch OpenNeurotrace.command, config/launch-windows.mjs, config/package.json, pages-dist/.
 */
 
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { access, readFile, readdir, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const releaseRoot = new URL("../../pages-dist/", import.meta.url);
@@ -13,10 +15,10 @@ const releaseRoot = new URL("../../pages-dist/", import.meta.url);
 test("GitHub Pages output is self-contained and uses relative runtime assets", async () => {
   const html = await readFile(new URL("index.html", releaseRoot), "utf8");
 
-  assert.match(html, /<title>NeuroTrace — Clinical EEG Studio<\/title>/i);
+  assert.match(html, /<title>OpenNeurotrace<\/title>/i);
   assert.match(
     html,
-    /<link rel="canonical" href="https:\/\/amaynes\.github\.io\/neurotrace-eeg-studio\/"/i,
+    /<link rel="canonical" href="https:\/\/amaynes\.github\.io\/OpenNeurotrace\/"/i,
   );
   assert.match(
     html,
@@ -55,7 +57,7 @@ test("GitHub Pages output is self-contained and uses relative runtime assets", a
 });
 
 test("macOS launcher hosts the static viewer on a chosen loopback port", async () => {
-  const launcherUrl = new URL("../../Launch NeuroTrace.command", import.meta.url);
+  const launcherUrl = new URL("../../Launch OpenNeurotrace.command", import.meta.url);
   const [launcher, launcherStats, packageSource] = await Promise.all([
     readFile(launcherUrl, "utf8"),
     stat(launcherUrl),
@@ -82,6 +84,23 @@ test("macOS launcher hosts the static viewer on a chosen loopback port", async (
   );
 });
 
+test("Windows launcher resolves its helper and rejects a port outside the launcher range", async () => {
+  const batch = await readFile(new URL("../../Launch OpenNeurotrace.cmd", import.meta.url), "utf8");
+  assert.match(batch, /where node\.exe/);
+  assert.match(batch, /where npm\.cmd/);
+  assert.match(batch, /node "%~dp0config\\launch-windows\.mjs"/);
+
+  const helper = fileURLToPath(new URL("../../config/launch-windows.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [helper], {
+    encoding: "utf8",
+    env: { ...process.env, NEUROTRACE_PORT: "65536", NEUROTRACE_NO_OPEN: "1" },
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /NEUROTRACE_PORT must be a number from 1024 through 65535/);
+});
+
 test("MATLAB processing workers are bundled and resolve under a GitHub Pages project path", async () => {
   const assetNames = await readdir(new URL("assets/", releaseRoot));
   const entryNames = assetNames.filter((name) => /^index-.*\.js$/.test(name));
@@ -96,8 +115,8 @@ test("MATLAB processing workers are bundled and resolve under a GitHub Pages pro
     const reference = relativeUrlReferences.find((value) => value.endsWith(name));
     assert.ok(reference === name || reference === `./${name}`, `${stem} is loaded relative to its importing bundle`);
     // The Pages base is a project subdirectory, not the web origin root.
-    const workerUrl = new URL(reference, "https://amaynes.github.io/neurotrace-eeg-studio/assets/index-test.js");
-    assert.equal(workerUrl.pathname, `/neurotrace-eeg-studio/assets/${name}`);
+    const workerUrl = new URL(reference, "https://amaynes.github.io/OpenNeurotrace/assets/index-test.js");
+    assert.equal(workerUrl.pathname, `/OpenNeurotrace/assets/${name}`);
     const worker = await readFile(new URL(`assets/${name}`, releaseRoot), "utf8");
     assert.ok(worker.length > 1024, `${stem} contains its computation, not a missing-asset shell`);
     assert.match(worker, /\.onmessage\s*=/, `${stem} registers its message handler`);
