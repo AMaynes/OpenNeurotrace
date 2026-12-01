@@ -1,6 +1,6 @@
 /*
 Purpose: Checks local documentation links and image references without contacting external services.
-File Dependencies: AGENTS.md, README.md, STRUCTURE.md, TODO.md, docs/PROJECT_DOC.md.
+File Dependencies: README.md, Repo-Structure.md, docs/PROJECT_DOC.md.
 */
 
 
@@ -29,7 +29,7 @@ function anchors(source) {
 /** Reports broken relative paths and Markdown anchors, including missing screenshot files. */
 function main() {
   const errors = [];
-  const files = ['README.md', 'AGENTS.md', 'STRUCTURE.md', 'TODO.md', ...markdownFiles('docs')];
+  const files = ['README.md', 'Repo-Structure.md', ...markdownFiles('docs')];
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8').replace(/```[\s\S]*?```/g, '');
     for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {

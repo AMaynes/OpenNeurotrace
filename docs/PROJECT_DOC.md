@@ -4,7 +4,7 @@
 
 NeuroTrace reads local EEG/iEEG recordings, displays time-bounded signal views, and stores reviewer annotations. It does not classify seizures from waveform samples or provide validated clinical diagnoses. Display operations never rewrite source files.
 
-This reference describes the cleanup based on `83d566e468b7a9fbab6198ae1fcd738bc5845a0a`. [Cleanup evidence](#cleanup-verification) separates checks from remaining uncertainty. [STRUCTURE](../STRUCTURE.md) inventories authored modules; [type models](#declared-type-models) document declared fields, signatures, visibility, and dependencies.
+This reference describes the cleanup based on `83d566e468b7a9fbab6198ae1fcd738bc5845a0a`. [Cleanup evidence](#cleanup-verification) separates checks from remaining uncertainty. [Repo-Structure.md](../Repo-Structure.md) inventories authored modules; [type models](#declared-type-models) document declared fields, signatures, visibility, and dependencies.
 
 ## Platforms and versions
 
@@ -129,7 +129,7 @@ Raw reads, prepared waveform samples, navigator overviews, and raw-input wavelet
 
 ## Architecture and class/object model
 
-[Complete source-derived models](#declared-type-models) cover application, UI-state, worker protocol, storage, diagnostics, and optional hosting types. Actual classes are distinguished from interfaces and type aliases. Module-level functions are indexed by owner in [STRUCTURE](../STRUCTURE.md), rather than depicted as invented service classes.
+[Complete source-derived models](#declared-type-models) cover application, UI-state, worker protocol, storage, diagnostics, and optional hosting types. Actual classes are distinguished from interfaces and type aliases. Module-level functions are indexed by owner in [Repo-Structure.md](../Repo-Structure.md), rather than depicted as invented service classes.
 
 [The workspace coordinator](../src/features/workspace/workspace.tsx) owns shared session, annotation, import, and view state. [The waveform hook](../src/features/waveform/use-waveform-canvas.ts) measures and paints prepared samples. [The spectrogram hook](../src/features/spectrogram/use-workspace-spectrogram.ts) plans and cancels raw-source analysis, and [the panel](../src/features/spectrogram/spectrogram-panel.tsx) handles the raster and its controls. [Recording information](../src/features/workspace/recording-info-panels.tsx) and [Session Map](../src/features/annotations/session-map.tsx) render the state passed to them.
 
@@ -419,7 +419,7 @@ File bytes are counted at the browser read boundary. Repeated reads count again;
 
 ## Operations and known limitations
 
-The canonical release is static GitHub Pages. The retained vinext/Cloudflare build and optional D1 example are separate paths; the production schema is empty. The removed authentication module had no callers or configured entry point. Legacy archive, source-hash, and alternative spectral utilities retain compatibility/test consumers; unresolved usage is recorded in [TODO](../TODO.md) rather than guessed.
+The canonical release is static GitHub Pages. The retained vinext/Cloudflare build and optional D1 example are separate paths; the production schema is empty. The removed authentication module had no callers or configured entry point. Legacy archive, source-hash, and alternative spectral utilities retain compatibility and test consumers. Confirm external usage before retiring them.
 
 Large MAT v5 imports remain eager. EDF/DAT reads include complete records/frames, so hiding channels saves more decoding/drawing than disk reads. HDF5 requires supported numeric data and compression filters. Broad filtered/spectral views still require processing; bounded memory is not a speed guarantee. Storage quotas, browser lifecycle, file permissions, and worker availability affect loading and recovery.
 
@@ -429,7 +429,7 @@ Live display intentionally differs from MATLAB in recording-anchored filter boun
 
 No performance benchmarks have been run for this cleanup. Build/test results and source equivalence are correctness evidence, not speed measurements. Older informal timing claims are not presented here as current guarantees.
 
-[benchmark-matlab-display.mjs](../tests/benchmarks/benchmark-matlab-display.mjs) generates a 200-channel, 50 Hz, 70-hour synthetic source and processes ten-hour windows with real worker threads. It measures the legacy loaded-window helper, **not the live recording-aligned viewer**, physical disk loading, or browser latency. It emits workload details, elapsed/first-partial times, reads, generated samples, generation time, cache/retained bytes, and point counts. Run `node --experimental-strip-types tests/benchmarks/benchmark-matlab-display.mjs` when those costs are intended. Representative viewer workloads and reproducible hardware/browser baselines remain in TODO.
+[benchmark-matlab-display.mjs](../tests/benchmarks/benchmark-matlab-display.mjs) generates a 200-channel, 50 Hz, 70-hour synthetic source and processes ten-hour windows with real worker threads. It measures the legacy loaded-window helper, **not the live recording-aligned viewer**, physical disk loading, or browser latency. It emits workload details, elapsed/first-partial times, reads, generated samples, generation time, cache/retained bytes, and point counts. Run `node --experimental-strip-types tests/benchmarks/benchmark-matlab-display.mjs` when those costs are intended. Representative viewer workloads still need reproducible hardware and browser measurements.
 
 ## Cleanup verification
 
@@ -437,7 +437,7 @@ The first cleanup used the original `83d566e` main commit as its baseline. The r
 
 The follow-up based on `ad901cc` moved waveform, spectrogram, recording information, and Session Map responsibilities out of the workspace. Comparisons verified the 69 relocated declarations, the effect bodies, and hook order. All 985 tests passed. A synthetic EDF browser check covered montage switching, a full 20-second spectrogram, Info, and restoration after switching tabs. Declared test helpers and named application functions have required comments. Short inline callbacks and test doubles use their enclosing operation for context.
 
-The folder reorganization starts from `c3d70af` and follows [the guide's repository layout](https://github.com/AMaynes/A-Guide-on-Anti-Slop-Vibe-Coding/blob/6ca67a781bdf83752c5d48e9250badb838f61c52/Human-AI-project-pipeline.md#repository-layout). The [repository map](../STRUCTURE.md) shows the new paths. Source comparison verified 131 relocated application files by resolving their imports and worker URLs to the same destinations. Both builds and all 985 tests passed. The static browser loaded a synthetic 23-channel EDF and produced a full 20-second spectrogram. All 46 diagrams and equations in this reference rendered successfully.
+The folder reorganization starts from `c3d70af` and follows [the guide's repository layout](https://github.com/AMaynes/A-Guide-on-Anti-Slop-Vibe-Coding/blob/6ca67a781bdf83752c5d48e9250badb838f61c52/Human-AI-project-pipeline.md#repository-layout). The [repository map](../Repo-Structure.md) shows the new paths. Source comparison verified 131 relocated application files by resolving their imports and worker URLs to the same destinations. Both builds and all 985 tests passed. The static browser loaded a synthetic 23-channel EDF and produced a full 20-second spectrogram. All 46 diagrams and equations in this reference rendered successfully.
 
 ### Visual comparison
 

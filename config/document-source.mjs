@@ -132,7 +132,7 @@ function main() {
   const end = source.indexOf(endMarker);
   if (start < 0 || end <= start) throw new Error("The technical reference is missing its type model markers.");
   const updatedReference = source.slice(0, start + startMarker.length) + "\n\n" + typeAppendix(files) + source.slice(end);
-  const outputs = new Map([["STRUCTURE.md", repositoryMap(files)], [reference, updatedReference]]);
+  const outputs = new Map([["Repo-Structure.md", repositoryMap(files)], [reference, updatedReference]]);
   const verify = process.argv.includes("--check");
   const stale = [];
   for (const [file, text] of outputs) {
