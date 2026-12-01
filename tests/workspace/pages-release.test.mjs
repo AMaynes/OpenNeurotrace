@@ -1,6 +1,6 @@
 /*
 Purpose: Protects the static GitHub Pages artifact contract.
-File Dependencies: Launch NeuroTrace.command, package.json, pages-dist/.
+File Dependencies: Launch NeuroTrace.command, config/package.json, pages-dist/.
 */
 
 
@@ -59,7 +59,7 @@ test("macOS launcher hosts the static viewer on a chosen loopback port", async (
   const [launcher, launcherStats, packageSource] = await Promise.all([
     readFile(launcherUrl, "utf8"),
     stat(launcherUrl),
-    readFile(new URL("../../package.json", import.meta.url), "utf8"),
+    readFile(new URL("../../config/package.json", import.meta.url), "utf8"),
   ]);
   const packageJson = JSON.parse(packageSource);
 
@@ -70,6 +70,7 @@ test("macOS launcher hosts the static viewer on a chosen loopback port", async (
   assert.match(launcher, /display dialog[\s\S]*default answer defaultPort[\s\S]*buttons \{"Cancel", "Start"\}/);
   assert.match(launcher, /numeric_port < 1024 \|\| numeric_port > 65535/);
   assert.match(launcher, /lsof -nP -iTCP:"\$PORT" -sTCP:LISTEN/);
+  assert.match(launcher, /node config\/setup\.mjs[\s\S]*npm ci/);
   assert.match(launcher, /npm ci/);
   assert.match(launcher, /npm run build:pages/);
   assert.match(launcher, /LOCAL_URL="http:\/\/127\.0\.0\.1:\$PORT\/"/);

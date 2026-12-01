@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Purpose: Builds and serves the static viewer on a user-selected local port on macOS.
-# File Dependencies: package.json, config/vite.pages.config.ts.
+# File Dependencies: config/package.json, config/setup.mjs, config/vite.pages.config.ts.
 
 
 # Double-click this file in Finder to build and run NeuroTrace on a chosen
@@ -88,6 +88,8 @@ command -v node >/dev/null 2>&1 || fail_launch "Node.js 22.13 or newer is requir
 command -v npm >/dev/null 2>&1 || fail_launch "npm is required. Install the current Node.js release, then open this launcher again."
 node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)' \
   || fail_launch "NeuroTrace requires Node.js 22.13 or newer."
+
+node config/setup.mjs || fail_launch "NeuroTrace could not prepare its local configuration."
 
 if [[ ! -d node_modules/vite ]]; then
   print -r -- "Preparing NeuroTrace for its first local launch…"

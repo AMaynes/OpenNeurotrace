@@ -7,8 +7,8 @@ File Dependencies: .openai/hosting.json, assets/, config/postcss.config.mjs, con
 import { fileURLToPath } from "node:url";
 import vinext from "vinext";
 import { defineConfig } from "vite";
-import hostingConfig from "./.openai/hosting.json";
-import { sites } from "./config/sites-vite-plugin";
+import hostingConfig from "../.openai/hosting.json";
+import { sites } from "./sites-vite-plugin";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -52,7 +52,7 @@ export default defineConfig(async () => {
 
   return {
     publicDir: "assets",
-    css: { postcss: fileURLToPath(new URL("./config/", import.meta.url)) },
+    css: { postcss: fileURLToPath(new URL("./", import.meta.url)) },
     server: isCodexSeatbeltSandbox
       ? { watch: { useFsEvents: false, usePolling: true } }
       : undefined,

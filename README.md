@@ -7,9 +7,12 @@ NeuroTrace opens local EEG recordings for waveform review and annotation. Record
 Requires Node.js 22.13 or newer and npm. Install locked dependencies:
 
 ```sh
+node config/setup.mjs
 npm ci
 npm run dev
 ```
+
+Setup creates local tool entry files. Run it again after pulling changes to the tracked configs. Update dependencies with `npm --prefix config install --package-lock-only <package>`, then rerun setup and `npm ci`.
 
 For the static browser build:
 
@@ -46,7 +49,7 @@ Follow [Unvibe Coding a Codebase](https://github.com/AMaynes/A-Guide-on-Anti-Slo
 - Match verification to risk. Do not change expected results to conceal behavior differences. Use synthetic data in committed fixtures and screenshots.
 - Do not commit recordings, credentials, browser caches, generated builds, or local investigation files.
 
-The layout follows the guide. `src/app/` holds the entry points, `src/features/` groups the product code, `src/shared/` holds reused utilities, and `src/infrastructure/` owns file access, storage, and hosting. Tests are grouped under `tests/`. The Pages, lint, CSS, and database configuration lives in `config/`. npm, TypeScript, and vinext discover their entry files at the root. [STRUCTURE](STRUCTURE.md) lists the owning files.
+The layout follows the guide. `src/app/` holds the entry points, `src/features/` groups the product code, `src/shared/` holds reused utilities, and `src/infrastructure/` owns file access, storage, and hosting. Tests are grouped under `tests/`. Tracked tool configuration lives in `config/`. [STRUCTURE](STRUCTURE.md) lists the owning files.
 
 ## Publishing
 

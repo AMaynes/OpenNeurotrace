@@ -1,5 +1,5 @@
 # Purpose: Checks the main branch and deploys the verified static build to GitHub Pages.
-# File Dependencies: package-lock.json, package.json.
+# File Dependencies: config/package-lock.json, config/package.json, config/setup.mjs.
 
 
 name: Deploy GitHub Pages
@@ -29,8 +29,9 @@ jobs:
         with:
           node-version: 22.13.0
           cache: npm
+          cache-dependency-path: config/package-lock.json
       - name: Install dependencies
-        run: npm ci
+        run: node config/setup.mjs && npm ci
       - name: Verify and build
         run: npm run check
       - name: Configure GitHub Pages

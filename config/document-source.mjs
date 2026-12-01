@@ -1,6 +1,6 @@
 /*
 Purpose: Generates the repository map and declared type models from authored source files.
-File Dependencies: config/source-standards.mjs, docs/PROJECT_DOC.md, package.json.
+File Dependencies: config/package.json, config/source-standards.mjs, docs/PROJECT_DOC.md.
 */
 
 
@@ -71,7 +71,7 @@ function repositoryMap(files) {
     "| `assets/` | Source assets copied into both release builds |",
     "| `config/` | Pages, lint, CSS, database, and documentation tooling |",
   ].join("\n") + "\n";
-  text += "\nThe npm manifests, TypeScript config, and vinext's Vite entry are discovered at the root. Build output and local investigation files are ignored.\n";
+  text += "\nTracked tool configuration lives in `config/`. Setup generates ignored root entries for tool discovery. Build output and local investigation files are also ignored.\n";
 
   for (const [owner, entries] of sections) {
     text += `\n## ${owner === "." ? "Root files" : owner}\n\n| File | Responsibility |\n| --- | --- |\n`;

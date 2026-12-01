@@ -1,6 +1,6 @@
 /*
 Purpose: Checks source headers and documented functions in application modules and test helpers.
-File Dependencies: package.json.
+File Dependencies: config/package.json.
 */
 
 

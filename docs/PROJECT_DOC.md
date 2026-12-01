@@ -20,7 +20,7 @@ No mobile application is implemented in this repository. Narrow-screen layouts, 
 
 ## Dependencies
 
-The [manifest](../package.json) and [lockfile](../package-lock.json) are authoritative for declared and resolved versions. No library versions changed in cleanup. The static viewer requires no credentials or environment variables. The optional Worker adapter refers to `ASSETS`, `DB`, and `IMAGES`; [hosting metadata](../.openai/hosting.json) currently enables neither D1 nor R2.
+The [manifest](../config/package.json) and [lockfile](../config/package-lock.json) are authoritative for declared and resolved versions. No library versions changed in cleanup. The static viewer requires no credentials or environment variables. The optional Worker adapter refers to `ASSETS`, `DB`, and `IMAGES`; [hosting metadata](../.openai/hosting.json) currently enables neither D1 nor R2.
 
 | Dependency | Declared / locked version | Role and boundary |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The [manifest](../package.json) and [lockfile](../package-lock.json) are authori
 | react-server-dom-webpack | 19.2.6 | Retained server-component transport |
 | tailwindcss | 4.2.1 | Style compilation; src/app/globals.css |
 | typescript | 5.9.3 | Type checks, test harnesses, source inventories |
-| vinext | 0.0.50 | Retained app/Worker build; vite.config.ts |
+| vinext | 0.0.50 | Retained app/Worker build; config/vite.config.ts |
 | vite | 8.0.13 | Static build/preview; config/vite.pages.config.ts |
 | wrangler | 4.92.0 | Cloudflare tooling; live bindings untested |
 | Node / npm | Node ≥22.13; npm unpinned | Build/test host; local and CI versions in platform table |
