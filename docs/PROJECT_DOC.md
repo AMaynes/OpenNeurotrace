@@ -1,56 +1,41 @@
 # NeuroTrace technical reference
 
+## Table of contents
+
+- [Purpose and scope](#purpose-and-scope)
+- [Platforms](#platforms)
+- [Dependencies](#dependencies)
+- [Setup and commands](#setup-and-commands)
+- [General usage](#general-usage)
+- [UI and UX](#ui-and-ux)
+- [Software pipeline](#software-pipeline)
+- [Architecture and class/object model](#architecture-and-classobject-model)
+- [Feature index](#feature-index)
+- [Features](#features)
+- [Operations and known limitations](#operations-and-known-limitations)
+- [Benchmarks](#benchmarks)
+- [Cleanup verification](#cleanup-verification)
+- [Declared type models](#declared-type-models)
+
 ## Purpose and scope
 
 NeuroTrace reads local EEG/iEEG recordings, displays time-bounded signal views, and stores reviewer annotations. It does not classify seizures from waveform samples or provide validated clinical diagnoses. Display operations never rewrite source files.
 
-This reference describes the cleanup based on `83d566e468b7a9fbab6198ae1fcd738bc5845a0a`. [Cleanup evidence](#cleanup-verification) separates checks from remaining uncertainty. [Repo-Structure.md](../Repo-Structure.md) inventories authored modules; [type models](#declared-type-models) document declared fields, signatures, visibility, and dependencies.
+The repository map lists source files by ownership. The type models document fields, signatures, and dependencies. [Repository map](../Repo-Structure.md) · [Declared type models](#declared-type-models)
 
-## Platforms and versions
+## Platforms
 
-| Entry | Access or location | Version and source | Tested environment | Differences and status |
-| --- | --- | --- | --- | --- |
-| Local browser | `npm run build:pages`, then `npm run preview:local` | Package 0.1.0; cleanup based on commit above | Windows x64, Node 24.12.0, embedded Chromium, 1280×720; November 24–25, 2026 | Synthetic EDF flows captured; exact browser engine version not recorded; not mobile or accessibility certification |
-| GitHub Pages | [Public viewer](https://amaynes.github.io/neurotrace-eeg-studio/) | `main`, built by [workflow](../.github/workflows/deploy-pages.yml) | Artifact built/tested locally | Static runtime; deployed commit mapping must be checked in Actions |
-| vinext / Worker | `npm run build`; [adapter](../src/infrastructure/cloudflare/index.ts) | Same manifest/lockfile | Build checked on Windows | Retained delivery path; live Cloudflare bindings/deployment untested |
-| macOS launcher | [Launch NeuroTrace.command](../Launch%20NeuroTrace.command) | Repository script | Not executed on this Windows host | Opens the static browser app; no separate native viewer |
-| Source repository | [GitHub](https://github.com/AMaynes/neurotrace-eeg-studio) | Baseline commit above; package version is not a deployment identifier | Node 24.12.0 locally; CI declares Node 22.13.0 on Ubuntu | Declared minimum Node 22.13; Linux/macOS runtime parity not checked here |
+- **GitHub Pages** publishes the browser viewer from `main`. The Pages workflow run identifies the deployed commit. [Public viewer](https://amaynes.github.io/neurotrace-eeg-studio/) · [Deployment workflow](../.github/workflows/deploy-pages.yml)
+- **Local browser** runs the same static viewer through the preview command or macOS launcher. [Run and check](../README.md#run-and-check) · [macOS launcher](../Launch%20NeuroTrace.command)
+- **Cloudflare Worker** is an optional build target available through `npm run build`. [Worker adapter](../src/infrastructure/cloudflare/index.ts)
 
-No mobile application is implemented in this repository. Narrow-screen layouts, mobile gestures, and browser-specific file APIs need separate verification.
+Narrow-screen layouts, mobile gestures, and browser-specific file APIs need separate verification.
 
 ## Dependencies
 
-The [manifest](../config/package.json) and [lockfile](../config/package-lock.json) are authoritative for declared and resolved versions. No library versions changed in cleanup. The static viewer requires no credentials or environment variables. The optional Worker adapter refers to `ASSETS`, `DB`, and `IMAGES`; [hosting metadata](../.openai/hosting.json) currently enables neither D1 nor R2.
+The package manifest lists direct dependencies and the minimum Node version. `npm ci` installs the exact versions from the lockfile. [Package manifest](../config/package.json) · [Lockfile](../config/package-lock.json)
 
-| Dependency | Declared / locked version | Role and boundary |
-| --- | --- | --- |
-| drizzle-orm | 0.45.2 | Optional D1 adapter; src/infrastructure/d1/index.ts |
-| h5wasm | 0.10.3 | HDF5 dataset worker; src/infrastructure/recordings/matlab/mat73-worker.ts |
-| next | 16.2.6 | Compatible app framework; src/app/layout.tsx |
-| react | 19.2.6 | Runtime UI; src/features/workspace/workspace.tsx |
-| react-dom | 19.2.6 | Browser mount; src/app/pages-client.tsx |
-| @cloudflare/vite-plugin | 1.37.1 | Optional Worker build adapter |
-| @tailwindcss/postcss | 4.2.1 | CSS build integration; config/postcss.config.mjs |
-| @types/node | 22.19.19 | Compile-time Node declarations |
-| @types/react | 19.2.14 | Compile-time React declarations |
-| @types/react-dom | 19.2.3 | Compile-time DOM renderer declarations |
-| @vitejs/plugin-react | 6.0.2 | Static React compilation; config/vite.pages.config.ts |
-| @vitejs/plugin-rsc | 0.5.26 | Retained server-component build |
-| drizzle-kit | 0.31.10 | Optional schema generation; config/drizzle.config.ts |
-| eslint | 9.39.4 | Source lint; config/eslint.config.mjs |
-| eslint-config-next | 16.2.6 | React/Next lint rules |
-| react-server-dom-webpack | 19.2.6 | Retained server-component transport |
-| tailwindcss | 4.2.1 | Style compilation; src/app/globals.css |
-| typescript | 5.9.3 | Type checks, test harnesses, source inventories |
-| vinext | 0.0.50 | Retained app/Worker build; config/vite.config.ts |
-| vite | 8.0.13 | Static build/preview; config/vite.pages.config.ts |
-| wrangler | 4.92.0 | Cloudflare tooling; live bindings untested |
-| Node / npm | Node ≥22.13; npm unpinned | Build/test host; local and CI versions in platform table |
-| Browser APIs | Browser-defined | File/Blob, Workers, Canvas, streams, localStorage, IndexedDB, performance observers; availability varies |
-| GitHub Actions / Pages | Versions pinned in workflow | Static hosting; no application recording-upload service |
-
-Runtime dependencies are the manifest’s `dependencies`; tools and type declarations are `devDependencies`. Transitive versions remain in the lockfile. Required installation and commands are linked below; no service credentials are required by the static app.
-
+The static viewer processes recordings locally using browser file, worker, and storage APIs. The optional Worker build reads its service bindings from the hosting configuration. [Hosting configuration](../.openai/hosting.json)
 
 ## Setup and commands
 
@@ -434,6 +419,8 @@ No performance benchmarks have been run for this cleanup. Build/test results and
 ## Cleanup verification
 
 The first cleanup used the original `83d566e` main commit as its baseline. The remote `pre-unvibecode-backup` branch records that commit. A separate local archive preserves ignored files and external references.
+
+The November 24–25, 2026 audit ran the local builds and synthetic EDF checks on Windows x64 with Node 24.12.0 and embedded Chromium at 1280×720.
 
 The follow-up based on `ad901cc` moved waveform, spectrogram, recording information, and Session Map responsibilities out of the workspace. Comparisons verified the 69 relocated declarations, the effect bodies, and hook order. All 985 tests passed. A synthetic EDF browser check covered montage switching, a full 20-second spectrogram, Info, and restoration after switching tabs. Declared test helpers and named application functions have required comments. Short inline callbacks and test doubles use their enclosing operation for context.
 
