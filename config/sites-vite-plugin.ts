@@ -1,6 +1,6 @@
 /*
 Purpose: Packages Sites hosting metadata and optional Drizzle migrations after builds.
-File Dependencies: .openai/hosting.json, config/drizzle/.
+File Dependencies: config/drizzle/, config/hosting.json.
 */
 
 
@@ -35,7 +35,7 @@ export function sites(): Plugin {
     /** Copies hosting metadata and optional migrations into the completed build. */
     async closeBundle() {
       const outputDirectory = resolve(root, "dist", ".openai");
-      const hostingConfig = resolve(root, ".openai", "hosting.json");
+      const hostingConfig = resolve(root, "config", "hosting.json");
       const drizzleSource = resolve(root, "config", "drizzle");
 
       await rm(outputDirectory, { recursive: true, force: true });

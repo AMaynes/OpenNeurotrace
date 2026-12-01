@@ -1,13 +1,13 @@
 /*
 Purpose: Assembles the vinext, Sites packaging, and Cloudflare build environments.
-File Dependencies: .openai/hosting.json, assets/, config/postcss.config.mjs, config/sites-vite-plugin.ts, src/infrastructure/cloudflare/index.ts.
+File Dependencies: assets/, config/hosting.json, config/postcss.config.mjs, config/sites-vite-plugin.ts, src/infrastructure/cloudflare/index.ts.
 */
 
 
 import { fileURLToPath } from "node:url";
 import vinext from "vinext";
 import { defineConfig } from "vite";
-import hostingConfig from "../.openai/hosting.json";
+import hostingConfig from "./hosting.json";
 import { sites } from "./sites-vite-plugin";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =

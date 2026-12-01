@@ -35,7 +35,7 @@ Narrow-screen layouts, mobile gestures, and browser-specific file APIs need sepa
 
 The package manifest lists direct dependencies and the minimum Node version. `npm ci` installs the exact versions from the lockfile. [Package manifest](../config/package.json) · [Lockfile](../config/package-lock.json)
 
-The static viewer processes recordings locally using browser file, worker, and storage APIs. The optional Worker build reads its service bindings from the hosting configuration. [Hosting configuration](../.openai/hosting.json)
+The static viewer processes recordings locally using browser file, worker, and storage APIs. The optional Worker build reads its service bindings from the hosting configuration. [Hosting configuration](../config/hosting.json)
 
 ## Setup and commands
 

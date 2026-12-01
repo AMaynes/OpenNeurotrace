@@ -1,6 +1,6 @@
 /*
 Purpose: Protects the rendered NeuroTrace shell and key interaction wiring.
-File Dependencies: ./, src/app/globals.css, src/app/layout.tsx, src/features/workspace/workspace.tsx, src/features/workspace/recording-info-panels.tsx, src/features/workspace/resource-usage-panel.tsx, src/features/annotations/session-map.tsx, src/features/workspace/shortcut-settings.tsx, src/features/spectrogram/spectrogram-panel.tsx, src/features/tutorials/tutorial-center.tsx, src/features/tutorials/tutorials.ts, src/features/waveform/use-waveform-canvas.ts, src/features/waveform/waveform-canvas-drawing.ts, src/features/annotations/workspace-annotations.ts, src/features/waveform/workspace-display.ts, src/features/workspace/workspace-navigation.css, dist/server/index.js, config/package.json, assets/og.png.
+File Dependencies: ./, src/app/globals.css, src/app/layout.tsx, src/features/workspace/workspace.tsx, src/features/workspace/recording-info-panels.tsx, src/features/workspace/resource-usage-panel.tsx, src/features/annotations/session-map.tsx, src/features/workspace/shortcut-settings.tsx, src/features/spectrogram/spectrogram-panel.tsx, src/features/tutorials/tutorial-center.tsx, src/features/tutorials/tutorials.ts, src/features/waveform/use-waveform-canvas.ts, src/features/waveform/waveform-canvas-drawing.ts, src/features/annotations/workspace-annotations.ts, src/features/waveform/workspace-display.ts, src/features/workspace/workspace-navigation.css, dist/server/index.js, config/package.json, config/hosting.json, assets/og.png.
 */
 
 
@@ -75,7 +75,7 @@ test("ships product source without starter preview artifacts", async () => {
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await assert.rejects(access(new URL("../../src/app/_sites-preview", import.meta.url)));
   await access(new URL("../../assets/og.png", import.meta.url));
-  await access(new URL(".openai/hosting.json", root));
+  await access(new URL("config/hosting.json", root));
 });
 
 test("keeps context and model-label palettes visually and semantically separate", async () => {
