@@ -11,10 +11,8 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Include authored build tools while excluding generated output and local probes.
+  // Keep generated output and local probes out of linting.
   globalIgnores([
-    "!build/",
-    "!build/**",
     ".next/**",
     "out/**",
     "dist/**",

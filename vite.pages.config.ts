@@ -1,6 +1,6 @@
 /*
 Purpose: Reproducible, browser-only GitHub Pages build.
-File Dependencies: None.
+File Dependencies: assets/, index.html.
 */
 
 
@@ -21,7 +21,7 @@ const projectFile = (relativePath: string) =>
 export default defineConfig({
   base: "./",
   plugins: [react()],
-  publicDir: projectFile("./public"),
+  publicDir: projectFile("./assets"),
   build: {
     assetsDir: "assets",
     cssCodeSplit: true,

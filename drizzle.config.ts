@@ -1,13 +1,13 @@
 /*
 Purpose: Configures optional SQLite-compatible Drizzle migration generation.
-File Dependencies: None.
+File Dependencies: config/drizzle/, src/infrastructure/d1/schema.ts.
 */
 
 
 import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
-  out: "./drizzle",
-  schema: "./db/schema.ts",
+  out: "./config/drizzle",
+  schema: "./src/infrastructure/d1/schema.ts",
   dialect: "sqlite",
 });

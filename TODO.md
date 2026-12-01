@@ -16,4 +16,4 @@
 - [ ] Decide whether to retire the retained vinext/Cloudflare and optional D1 example build paths. They are configured and built, so removal would change supported delivery behavior.
 - [ ] Profile live recording-aligned cache reads before considering persistent overview indexes or additional channel-selective I/O.
 
-See [cleanup evidence](docs/CLEANUP_AUDIT.md) for completed work and explicit limitations. See [technical contracts](docs/PROJECT_DOC.md) before proposing behavior changes.
+See [cleanup evidence](docs/PROJECT_DOC.md#cleanup-verification) for completed work and explicit limitations. See [technical contracts](docs/PROJECT_DOC.md) before proposing behavior changes.
