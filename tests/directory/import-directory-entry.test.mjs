@@ -1,7 +1,6 @@
 /*
-Purpose: Execute the real welcome/import JSX: choose a format, then a file or directory picker.
-File Dependencies: src/features/directory/directory-import-filters.tsx,
-  src/features/directory/directory-sessions.css, src/features/workspace/workspace.tsx.
+Purpose: Exercises the recording format buttons, native picker wiring, and drop targets.
+File Dependencies: src/features/workspace/workspace.tsx.
 */
 
 
@@ -44,19 +43,6 @@ function evaluate(code, expression, env) {
   }).outputText;
   return new Function("require", "exports", ...Object.keys(env), `${javascript}\nreturn ${expression};`)(require, {}, ...Object.values(env));
 }
-const filterSource = await readFile(new URL("../../src/features/directory/directory-import-filters.tsx", import.meta.url), "utf8");
-const filterCode = ts.transpileModule(filterSource, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const filterExports = {};
-new Function("require", "exports", filterCode)((name) => {
-  if (name === "react") return { useState: (initial) => [initial, () => {}], useRef: (current) => ({ current }), useEffect() {} };
-  if (name === "./directory-event-client") return {};
-  if (name === "./event-keywords") return { eventKeywords: (value) => value ? [value] : [] };
-  if (name.endsWith(".css")) return {};
-  return require(name);
-}, filterExports);
-
 /** Returns a production handler bound to the test environment. */
 function handler(name, env) {
   const node = declarations.get(name);
@@ -73,7 +59,6 @@ function jsxHandler(node, name, env) {
 function elements(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap((child) => elements(child, predicate));
   if (!tree || typeof tree !== "object") return [];
-  if (tree.type === filterExports.DirectoryImportFilters) return elements(tree.type(tree.props), predicate);
   return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
 }
 /** Flattens rendered React children to their visible text. */
@@ -88,33 +73,6 @@ function button(tree, name) {
   assert.ok(found, `find button ${name}`);
   return found;
 }
-/** Finds the control for a supported import format. */
-function formatButton(tree, label) {
-  const group = elements(tree, (node) => node.props?.["aria-label"] === "Recording formats")[0];
-  assert.ok(group, "recording format actions are visible");
-  const found = elements(group, (node) => node.type === "button" && elements(node, (child) => child.type === "strong" && text(child) === label).length)[0];
-  assert.ok(found, `find ${label} format card`);
-  return found;
-}
-/** Collects available import picker controls from the test tree. */
-function pickerButtons(ui) {
-  const choices = [];
-  const isAction = (node) => node.type === "button" && node.props.onClick;
-  const realButtons = elements(ui.render(), isAction);
-  const realOpen = ui.env.openImportPicker;
-  ui.env.openImportPicker = (mode) => choices.push(mode);
-  const found = new Map();
-  for (const [index, node] of elements(ui.render(), isAction).entries()) {
-    // Only inspect the dedicated picker actions; avoid firing format cards or close/submit actions.
-    if (!node.props.onClick.toString().includes("openImportPicker")) continue;
-    const before = choices.length;
-    node.props.onClick();
-    assert.equal(choices.length, before + 1);
-    found.set(choices.at(-1), realButtons[index]);
-  }
-  ui.env.openImportPicker = realOpen;
-  return found;
-}
 /** Provides a React state pair whose updates are observable in the test. */
 function state(env, key, initial) {
   env[key] = initial;
@@ -126,26 +84,26 @@ function harness(options = {}) {
   const env = {
     useCallback: (callback) => callback,
     pendingDat: null, importBusy: false, importBusyRef: { current: false },
-    guidedImportReady: false, stagedPairMissingCompanion: false, folderIndexAbortRef: { current: null }, folderPreparing: false, pendingAnnotationCsv: null,
+    guidedImportReady: false, folderIndexAbortRef: { current: null }, folderPreparing: false, folderPreparingRef: { current: false },
     directoryConfirmationRef: { current: null },
     guidedFilesInputRef: { current: null },
     guidedDirectoryInputRef: { current: null },
+    pickedRecordingFormatRef: { current: null },
     fileDragDepthRef: { current: 0 },
     handleDroppedRecordingFiles: (...args) => actions.push(["dropped", ...args]),
-    stageDetectedImport: (event) => actions.push(["detected", event]),
-    SavedReviews: () => null,
+    handleSelectedRecordingFiles: (...args) => actions.push(["selected", ...args]),
     DirectoryImportFailures: () => null,
-    DirectoryImportFilters: filterExports.DirectoryImportFilters,
-    submitGuidedImport: () => actions.push(["submit"]),
   };
-  for (const [key, value] of Object.entries({ showImport: false, importChoice: null, importPickerKind: null, fileDragActive: false,
+  for (const [key, value] of Object.entries({ showImport: false, importChoice: null, fileDragActive: false,
     stagedDirectoryPlan: null, stagedImportFiles: [], uploadError: null, reviewerProfileId: "",
-    pendingAnnotationCsv: null, portableReviewFile: null, startBlindReview: false })) state(env, key, value);
+    pendingAnnotationCsv: null, portableReviewFile: null, pendingDat: null, pendingLegacyMatFile: null, pendingLegacyMeta: null, pendingImportFiles: [] })) state(env, key, value);
   Object.assign(env, options);
   env.setShowImportOpen = (open) => { env.showImport = open; };
   env.setShowImport = (open) => handler("setShowImport", env)(open);
+  env.cancelRecordingImport = () => handler("cancelRecordingImport", env)();
   env.chooseImportType = (format) => handler("chooseImportType", env)(format);
-  env.openImportPicker = (mode) => handler("openImportPicker", env)(mode);
+  env.openImportPicker = (...args) => handler("openImportPicker", env)(...args);
+  env.handleRecordingPickerChange = (event) => handler("handleRecordingPickerChange", env)(event);
   return {
     env, actions,
     render: () => evaluate(`const render = () => (${dialog.getText(syntax)});`, "render()", env),
@@ -153,322 +111,130 @@ function harness(options = {}) {
   };
 }
 
-test("an all-incomplete MAT/DAT folder displays its report without a load action", () => {
-  const missingCompanions = [{ filePath: "root/recording.dat", expectedPath: "root/recording.mat" }];
-  const ui = harness({ showImport: true, guidedImportReady: false,
-    stagedDirectoryPlan: { format: "mat-dat", recordings: [], supportingFiles: [], missingCompanions } });
-  const tree = ui.render();
-  assert.match(text(tree), /No complete MAT \+ DAT pairs found/);
-  assert.equal(elements(tree, (node) => node.props?.["data-tutorial"] === "import-open").length, 0);
-  const report = elements(tree, (node) => node.type === ui.env.DirectoryImportFailures)[0];
-  assert.equal(report.props.plan.missingCompanions, missingCompanions);
-  assert.equal(report.props.initiallyOpen, true);
-});
-
-test("welcome offers file and folder selection before any optional format filter", () => {
+test("the initial load dialog presents only the format actions", () => {
   const ui = harness();
   ui.welcome().props.onClick();
   assert.equal(ui.env.showImport, true);
-  assert.equal(ui.env.importChoice, null);
   const tree = ui.render();
-  assert.equal(elements(tree, (node) => node.props?.["aria-label"] === "Recording import mode").length, 0);
-  assert.equal(declarations.has("chooseImportMode"), false);
-  for (const label of ["EDF / EDF+", "MAT", "MAT + DAT"]) {
-    assert.equal(formatButton(tree, label).props.disabled, false);
-    assert.equal(formatButton(tree, label).props["aria-pressed"], false, "no format is selected initially");
-  }
-  assert.deepEqual(new Set(pickerButtons(ui).keys()), new Set(["files", "directory"]));
-  const obsoleteActions = new Set(["Single recording", "Recording directory"]);
-  assert.equal(elements(tree, (node) => node.type === "button" && (obsoleteActions.has(node.props["aria-label"]) || obsoleteActions.has(text(node).trim()))).length, 0);
-  assert.equal(elements(tree, (node) => node.props?.className === "import-requirements").length, 0);
+  assert.equal(text(tree).replace(/\s+/g, " ").trim(), "× What file type? EDF / EDF+ MAT + DAT MAT");
+  const buttons = elements(tree, (node) => node.type === "button");
+  assert.deepEqual(buttons.map((node) => node.props["aria-label"] ?? text(node)), ["Close", "EDF / EDF+", "MAT + DAT", "MAT"]);
+  assert.ok(buttons.slice(1).every((node) => node.props["aria-pressed"] === false && !node.props.disabled));
+  const inputs = elements(tree, (node) => node.type === "input");
+  assert.equal(inputs.length, 2);
+  assert.equal(inputs[0].props.type, "file");
+  assert.equal(inputs[0].props.hidden, true);
+  assert.equal(inputs[0].props.multiple, true);
 });
 
-test("file and folder actions share neutral styling and highlight green only on enabled hover or keyboard focus", async () => {
-  const choices = pickerButtons(harness({ importChoice: "edf" }));
-  const files = choices.get("files");
-  const folder = choices.get("directory");
-  assert.equal(files.props.className, folder.props.className, "neither picker choice is permanently highlighted");
-  for (const action of [files, folder]) {
-    assert.doesNotMatch(action.props.className, /\bprimary\b/);
-    assert.equal(action.props["aria-pressed"], undefined, "picker actions are not persistent selected states");
-  }
-  const css = await readFile(new URL("../../src/features/directory/directory-sessions.css", import.meta.url), "utf8");
-  const highlight = css.match(/\.recording-import-actions\s+\.button:not\(:disabled\):is\(:hover,\s*:focus-visible\)\s*\{([^}]+)\}/)?.[1];
-  assert.ok(highlight, "both enabled choices share their hover and keyboard-focus highlight rule");
-  assert.match(highlight, /background:\s*var\(--mint\)/);
-  assert.match(highlight, /border-color:\s*var\(--mint\)/);
-  assert.match(highlight, /color:\s*#[0-9a-f]{3,8}\b/i, "green highlight uses explicit contrasting text");
-  assert.match(highlight, /box-shadow:/);
-});
-
-test("the import dialog has separate hidden file and recursive-directory pickers wired to auto-detection", () => {
-  const ui = harness();
-  const tree = ui.render();
-  const pickers = elements(tree, (node) => node.type === "input" && node.props.type === "file");
-  assert.equal(pickers.length, 2);
-  assert.ok(pickers.every((input) => input.props.multiple && input.props.hidden));
-  const files = pickers.find((input) => input.props.ref === ui.env.guidedFilesInputRef);
-  const folder = pickers.find((input) => input !== files);
-  assert.ok(files, "ordinary file input uses its own ref");
-  assert.equal(files.props.webkitdirectory, undefined);
-  const directoryElement = {};
-  folder.props.ref(directoryElement);
-  assert.equal(ui.env.guidedDirectoryInputRef.current, directoryElement);
-  assert.equal(directoryElement.webkitdirectory, true, "folder chooser selects the folder itself recursively");
-  const fileEvent = { target: { files: [{ name: "one.edf" }] } };
-  const directoryEvent = { target: { files: [{ name: "nested.edf" }], webkitdirectory: true } };
-  files.props.onChange(fileEvent);
-  folder.props.onChange(directoryEvent);
-  assert.deepEqual(ui.actions, [["detected", fileEvent], ["detected", directoryEvent]]);
-  assert.doesNotThrow(() => folder.props.ref(null), "directory input can unmount cleanly");
-  assert.equal(ui.env.guidedDirectoryInputRef.current, null);
-});
-
-for (const [format, label] of [["edf", "EDF / EDF+"], ["mat", "MAT"], ["mat-dat", "MAT + DAT"]]) {
-  test(`${label} card sets an optional filter without opening Explorer`, () => {
-    const ui = harness();
-    const unexpectedPicker = { click: () => assert.fail("choosing a format must not skip the file/folder choice") };
-    ui.env.guidedFilesInputRef.current = unexpectedPicker;
-    ui.env.guidedDirectoryInputRef.current = unexpectedPicker;
-    formatButton(ui.render(), label).props.onClick();
-    assert.equal(ui.env.importChoice, format);
-    const after = ui.render();
-    assert.equal(formatButton(after, label).props["aria-pressed"], true);
-    assert.equal(elements(after, (node) => node.type === "button" && node.props["aria-pressed"] === true).length, 1);
-    assert.deepEqual(new Set(pickerButtons(ui).keys()), new Set(["files", "directory"]));
-    assert.equal(elements(after, (node) => node.props?.className === "import-requirements").length, 0);
-  });
-
-  for (const mode of ["files", "directory"]) {
-    test(`${label} ${mode} action opens only its native picker synchronously`, () => {
-      const ui = harness({ importChoice: format });
-      let calls = 0;
-      const input = { accept: "old-filter", multiple: false, value: "old-selection", click: () => {
-        assert.equal(ui.env.importPickerKind, mode, "drop mode is updated by the explicit picker action before Explorer opens");
-        assert.equal(input.accept, "", "native pickers stay unrestricted so recordings and companions are visible");
+for (const [format, label] of [["edf", "EDF / EDF+"], ["mat-dat", "MAT + DAT"], ["mat", "MAT"]]) {
+  for (const [name, fromDirectory] of [["Files", false], ["Folder", true]]) {
+    test(`${label} offers ${name.toLowerCase()} and opens the selection with that format`, () => {
+      const ui = harness();
+      let opened = 0;
+      const input = { accept: ".old", value: "old-path", multiple: false, click: () => {
+        assert.equal(ui.env.pickedRecordingFormatRef.current, format);
+        assert.equal(input.accept, "", "companions and generic file types remain visible");
+        assert.equal(input.value, "");
         assert.equal(input.multiple, true);
-        assert.equal(input.value, "", "reset the input so the same selection can be chosen again");
-        calls += 1;
+        opened += 1;
       } };
-      const otherInput = { click: () => assert.fail("do not open the other picker") };
-      ui.env.guidedFilesInputRef.current = mode === "files" ? input : otherInput;
-      ui.env.guidedDirectoryInputRef.current = mode === "directory" ? input : otherInput;
-      const choices = pickerButtons(ui);
-      assert.equal(choices.get(mode).props.disabled, false);
-      const result = choices.get(mode).props.onClick();
-      assert.equal(calls, 1, "native picker opens within the button click's user gesture");
-      assert.equal(result instanceof Promise, false, "no async boundary before native picker activation");
+      const existing = ui.render();
+      button(existing, label).props.onClick();
+      assert.equal(opened, 0);
+      const tree = ui.render();
+      assert.equal(button(tree, label).props["aria-pressed"], true);
+
+      const choices = elements(tree, (node) => node.type === "input");
+      const picker = choices[fromDirectory ? 1 : 0];
+      if (fromDirectory) picker.props.ref(input);
+      else ui.env.guidedFilesInputRef.current = input;
+      assert.equal(Boolean(input.webkitdirectory), fromDirectory);
+      assert.equal(button(tree, name).props.onClick(), undefined);
+      assert.equal(opened, 1, "opens the native picker within the click");
+      const files = [new File([], "example.edf")];
+      const target = { ...input, files, value: "new-path" };
+      picker.props.onChange({ target });
+      assert.equal(target.value, "");
+      assert.notEqual(ui.actions[0][1], files, "take a snapshot of the native selection");
+      assert.deepEqual(ui.actions, [["selected", files, fromDirectory, format]]);
     });
   }
 }
 
-for (const [format, label] of [["edf", /EDF/], ["mat", /MAT/], ["mat-dat", /MAT\s*\+\s*DAT/]]) {
-  test(`detected ${format} collection displays its format and lazy action without manual file rows`, () => {
-    const ui = harness({ importChoice: format, guidedImportReady: true,
-      stagedDirectoryPlan: { format, recordings: [{ id: "one", relativePath: "root/one" }, { id: "two", relativePath: "root/sub/two" }], supportingFiles: [] } });
-    const tree = ui.render();
-    assert.match(text(tree), /2\s+sessions found/);
-    assert.match(text(tree), label);
-    assert.ok(formatButton(tree, "EDF / EDF+"), "the user can replace the collection through a format card");
-    assert.equal(elements(tree, (node) => node.props?.className === "import-requirements").length, 0);
-    const load = button(tree, "Load 2 sessions");
-    assert.equal(load.props.disabled, false);
-    load.props.onClick();
-    assert.deepEqual(ui.actions, [["submit"]]);
-  });
-}
+test("a cancelled picker keeps the folder format and an unfinished pair", () => {
+  const partial = [new File([], "recording.mat")];
+  const ui = harness({ importChoice: "mat-dat", stagedImportFiles: partial });
+  ui.env.guidedFilesInputRef.current = { click() {} };
+  button(ui.render(), "MAT + DAT").props.onClick();
+  ui.env.handleRecordingPickerChange({ target: { files: [], value: "" } });
+  assert.equal(ui.env.importChoice, "mat-dat");
+  assert.equal(ui.env.stagedImportFiles, partial);
+  assert.match(text(ui.render()), /Choose the matching MAT or DAT file/);
+  assert.deepEqual(ui.actions, []);
+  button(ui.render(), "MAT").props.onClick();
+  assert.deepEqual(ui.env.stagedImportFiles, [], "standalone MAT never inherits an unfinished pair");
+});
 
-test("busy import disables format cards, both inputs, and file/folder actions", () => {
-  const ui = harness({ importBusy: true, importBusyRef: { current: true } });
-  ui.env.guidedFilesInputRef.current = { click: () => assert.fail("busy import must not open a competing picker") };
-  ui.env.guidedDirectoryInputRef.current = ui.env.guidedFilesInputRef.current;
+test("incomplete folders keep their skip report without an open action", () => {
+  const plan = { format: "mat-dat", recordings: [], supportingFiles: [],
+    missingCompanions: [{ filePath: "root/recording.dat", expectedPath: "root/recording.mat" }] };
+  const ui = harness({ stagedDirectoryPlan: plan });
   const tree = ui.render();
-  for (const label of ["EDF / EDF+", "MAT", "MAT + DAT"]) {
-    const card = formatButton(tree, label);
-    assert.equal(card.props.disabled, true);
-    card.props.onClick();
-  }
-  assert.ok(elements(tree, (node) => node.type === "input" && node.props.type === "file").every((input) => input.props.disabled));
+  assert.match(text(tree), /No complete MAT \+ DAT pairs found/);
+  const report = elements(tree, (node) => node.type === ui.env.DirectoryImportFailures)[0];
+  assert.equal(report.props.plan, plan);
+  assert.equal(report.props.initiallyOpen, true);
+  assert.equal(elements(tree, (node) => node.type === "button").length, 4);
+});
+
+test("busy preparation disables the picker and displays progress without another confirmation", () => {
+  const ui = harness({ folderPreparing: true, folderPreparingRef: { current: true } });
+  ui.env.guidedFilesInputRef.current = { click: () => assert.fail("cannot start another import") };
+  const tree = ui.render();
+  assert.match(text(tree), /Loading…/);
+  assert.ok(elements(tree, (node) => node.type === "button" || node.type === "input").every((node) => node.props.disabled));
+  button(tree, "EDF / EDF+").props.onClick();
   assert.equal(ui.env.importChoice, null);
-  ui.env.importChoice = "edf";
-  for (const mode of ["files", "directory"]) {
-    assert.equal(pickerButtons(ui).get(mode).props.disabled, true);
-    assert.doesNotThrow(() => ui.env.openImportPicker(mode));
-  }
 });
 
-test("home drop instructions distinguish workspace and dialog drop targets", () => {
-  const ui = harness();
-  assert.match(text(ui.welcome()), /drop[^.]*files/i);
-  assert.doesNotMatch(text(ui.welcome()), /drop[^.]*folder/i);
-  assert.doesNotMatch(text(ui.render()), /drop files or a folder anywhere/i);
-});
-
-/** Constructs a synthetic drop event with tracked cancellation. */
+/** Creates a drop event whose routing and propagation can be checked. */
 function dropEvent(types = ["Files"]) {
   const calls = { prevented: 0, stopped: 0 };
   return { calls, dataTransfer: { types },
     preventDefault: () => { calls.prevented += 1; }, stopPropagation: () => { calls.stopped += 1; } };
 }
 
-test("workspace drops never opt into directory traversal, even after choosing Folder in the dialog", () => {
-  for (const importPickerKind of [null, "files", "directory"]) {
-    const ui = harness({ importChoice: "edf", importPickerKind });
+test("folders can drop on the workspace and loader while DAT layout accepts file companions only", () => {
+  for (const surface of [workspace, dialog]) for (const pendingDat of [null, { name: "signal.dat" }]) {
+    const ui = harness({ pendingDat, importChoice: "edf" });
     const event = dropEvent();
-    jsxHandler(workspace, "onDrop", ui.env)(event);
-    assert.equal(event.calls.prevented, 1);
-    assert.equal(ui.actions.length, 1);
-    assert.equal(ui.actions[0][0], "dropped");
-    assert.equal(ui.actions[0][1], event.dataTransfer);
-    assert.equal(ui.actions[0][2] ?? false, false, "only the dedicated dialog is a folder drop target");
+    jsxHandler(surface, "onDrop", ui.env)(event);
+    assert.deepEqual(event.calls, { prevented: 1, stopped: surface === dialog ? 1 : 0 });
+    assert.deepEqual(ui.actions, [["dropped", event.dataTransfer, !pendingDat]]);
   }
 });
 
-test("dialog drops accept folders unless an existing DAT mapping is open", () => {
-  for (const [importChoice, importPickerKind, pendingDat, allowed] of [
-    [null, null, null, true], ["edf", null, null, true], ["edf", "files", null, true],
-    ["edf", "directory", null, true], ["mat-dat", "directory", null, true],
-    [null, "directory", null, true], ["mat-dat", "directory", { name: "signal.dat" }, false],
-  ]) {
-    const ui = harness({ importChoice, importPickerKind, pendingDat });
-    const event = dropEvent();
-    jsxHandler(dialog, "onDrop", ui.env)(event);
-    assert.equal(event.calls.prevented, 1);
-    assert.equal(event.calls.stopped, 1, "a dialog drop cannot also reach the workspace importer");
-    assert.deepEqual(ui.actions, [["dropped", event.dataTransfer, allowed]]);
-  }
-});
-
-test("file drop handlers ignore label and text drags and do not start competing imports", () => {
+test("drop handlers ignore label drags and concurrent imports", () => {
   for (const surface of [workspace, dialog]) {
-    const ui = harness({ importChoice: "edf", importPickerKind: "directory" });
-    const labelEvent = dropEvent(["application/neurotrace-label", "text/plain"]);
-    jsxHandler(surface, "onDrop", ui.env)(labelEvent);
-    assert.deepEqual(labelEvent.calls, { prevented: 0, stopped: 0 });
-    assert.deepEqual(ui.actions, []);
+    const ui = harness();
+    const label = dropEvent(["application/neurotrace-label", "text/plain"]);
+    jsxHandler(surface, "onDrop", ui.env)(label);
+    assert.deepEqual(label.calls, { prevented: 0, stopped: 0 });
     ui.env.importBusyRef.current = true;
     jsxHandler(surface, "onDrop", ui.env)(dropEvent());
     assert.deepEqual(ui.actions, []);
   }
 });
 
-test("picker actions safely ignore missing input refs", () => {
-  const ui = harness();
-  ui.env.openImportPicker("directory");
-  assert.equal(ui.env.importPickerKind, null);
-});
-
-test("backdrop and Escape close paths clear the staged file selection", () => {
-  const backdrop = dialog.parent;
-  const ui = harness({ showImport: true, importChoice: "edf", importPickerKind: "directory", stagedImportFiles: [{ name: "one.edf" }] });
+test("closing the picker clears its format, unused files, and failure plan", () => {
+  const ui = harness({ showImport: true, importChoice: "mat-dat", stagedDirectoryPlan: { recordings: [] },
+    pendingDat: new File([], "pending.dat"), stagedImportFiles: [{ name: "one.mat" }] });
   const target = {};
-  jsxHandler(backdrop, "onMouseDown", ui.env)({ target, currentTarget: target });
+  jsxHandler(dialog.parent, "onMouseDown", ui.env)({ target, currentTarget: target });
   assert.equal(ui.env.showImport, false);
-  assert.equal(ui.env.importPickerKind, null);
-
-  assert.deepEqual(ui.env.stagedImportFiles, []);
-
-  let escapeBranch;
-  /** Locates the production Escape handler for the import dialog. */
-  function findEscape(node) {
-    if (ts.isIfStatement(node) && node.expression.getText(syntax) === "showImport && !importBusy") escapeBranch = node;
-    ts.forEachChild(node, findEscape);
-  }
-  findEscape(syntax);
-  assert.ok(escapeBranch, "the modal Escape chain includes the recording importer");
-  ui.env.showImport = true;
-  ui.env.importPickerKind = "directory";
-  evaluate(`if (${escapeBranch.expression.getText(syntax)}) ${escapeBranch.thenStatement.getText(syntax)}`, "undefined", ui.env);
-  assert.equal(ui.env.showImport, false);
-  assert.equal(ui.env.importPickerKind, null);
-});
-
-test("actual input handler preserves the folder format and snapshots files before clearing the chooser", async () => {
-  for (const fromDirectory of [false, true]) {
-    const files = [{ name: "one.edf" }, { name: "two.edf" }];
-    const routed = [];
-    const target = { files, webkitdirectory: fromDirectory, value: "chosen-path" };
-    await handler("stageDetectedImport", { importChoice: "edf", handleSelectedRecordingFiles: (selected, isDirectory, format, confirm) => {
-      assert.equal(target.value, "");
-      assert.notEqual(selected, files, "snapshot the live chooser list");
-      routed.push([selected, isDirectory, format, confirm]);
-    } })({ target });
-    assert.equal(target.value, "");
-    assert.deepEqual(routed, [[files, fromDirectory, fromDirectory ? "edf" : null, true]]);
-  }
-});
-
-test("cancelled chooser does not invoke classification or discard staged selections", async () => {
-  const target = { files: [], value: "old-input-value", webkitdirectory: true };
-  await handler("stageDetectedImport", { handleSelectedRecordingFiles: () => assert.fail("cancelled chooser must not route") })({ target });
-  assert.equal(target.value, "");
-});
-
-test("directory readiness depends on a nonempty detected plan, not the last clicked format card", () => {
-  const node = declarations.get("guidedImportReady");
-  assert.ok(node);
-  const ready = (env) => Boolean(evaluate(`const result = ${node.initializer.getText(syntax)};`, "result", env));
-  const plan = { format: "edf", recordings: [{ id: "one" }] };
-  assert.equal(ready({ importChoice: "edf", stagedDirectoryPlan: plan }), true);
-  assert.equal(ready({ importChoice: "mat", stagedDirectoryPlan: plan }), true);
-  assert.equal(ready({ importChoice: "edf", stagedDirectoryPlan: { ...plan, recordings: [] } }), false);
-  assert.equal(ready({ importChoice: null, stagedDirectoryPlan: null }), false);
-});
-
-test("changing format and cancelling either picker preserves the staged collection and its Load action", () => {
-  for (const mode of ["files", "directory"]) {
-    const plan = { format: "edf", recordings: [{ id: "one", relativePath: "root/one.edf" }], supportingFiles: [] };
-    const error = { title: "Earlier warning", message: "Preserve until another selection is accepted", files: [] };
-    const ui = harness({ importChoice: "edf", stagedDirectoryPlan: plan, uploadError: error });
-    let opened = 0;
-    ui.env.guidedFilesInputRef.current = { click: () => { opened += 1; } };
-    ui.env.guidedDirectoryInputRef.current = ui.env.guidedFilesInputRef.current;
-    formatButton(ui.render(), "MAT").props.onClick();
-    assert.equal(opened, 0);
-    ui.env.openImportPicker(mode);
-    assert.equal(opened, 1);
-    const cancelled = { target: { files: [], value: "", webkitdirectory: mode === "directory" } };
-    handler("stageDetectedImport", { handleSelectedRecordingFiles: () => assert.fail("cancel must not route") })(cancelled);
-    assert.equal(ui.env.stagedDirectoryPlan, plan);
-    assert.equal(ui.env.uploadError, error);
-    const node = declarations.get("guidedImportReady");
-    ui.env.guidedImportReady = evaluate(`const result = ${node.initializer.getText(syntax)};`, "result", ui.env);
-    assert.equal(button(ui.render(), "Load 1 sessions").props.disabled, false);
-  }
-});
-
-test("format selection works before inputs mount and picker actions safely ignore missing refs", () => {
-  const ui = harness();
-  assert.doesNotThrow(() => formatButton(ui.render(), "MAT + DAT").props.onClick());
-  assert.equal(ui.env.importChoice, "mat-dat");
-  for (const mode of ["files", "directory"]) assert.doesNotThrow(() => ui.env.openImportPicker(mode));
-});
-
-test("native file and folder pickers work with automatic format detection", () => {
-  const ui = harness();
-  const calls = [];
-  const input = { accept: ".old", click: () => calls.push(ui.env.importPickerKind) };
-  ui.env.guidedFilesInputRef.current = input;
-  ui.env.guidedDirectoryInputRef.current = input;
-  for (const mode of ["files", "directory"]) {
-    ui.env.openImportPicker(mode);
-    assert.equal(input.accept, "");
-  }
-  assert.deepEqual(calls, ["files", "directory"]);
   assert.equal(ui.env.importChoice, null);
-});
-
-test("loose file picks honor the selected MAT mode", () => {
-  for (const importChoice of ["mat", "mat-dat"]) {
-    const files = [{ name: "recording.mat" }, { name: "recording.dat" }];
-    const calls = [];
-    handler("stageDetectedImport", { importChoice, handleSelectedRecordingFiles: (...args) => calls.push(args) })({
-      target: { files, webkitdirectory: false, value: "chosen-path" },
-    });
-    assert.deepEqual(calls, [[files, false, importChoice, true]]);
-  }
-  const ui = harness({ importChoice: "mat-dat",
-    stagedDirectoryPlan: { format: "mat-dat", recordings: [{ id: "pair" }], supportingFiles: [] } });
-  formatButton(ui.render(), "MAT").props.onClick();
-  assert.equal(ui.env.stagedDirectoryPlan, null, "the Standalone MAT card cannot submit a previously staged pair");
+  assert.equal(ui.env.stagedDirectoryPlan, null);
+  assert.equal(ui.env.pendingDat, null);
+  assert.deepEqual(ui.env.stagedImportFiles, []);
 });

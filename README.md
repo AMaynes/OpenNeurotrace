@@ -37,7 +37,7 @@ The first installation needs internet access. The viewer serves on `127.0.0.1` a
 
 ## Use
 
-Choose **Load a recording**, then **Files** or **Folder**. Select EDF/EDF+, MAT, or matching MAT + DAT files. Confirm the preview to open a recording. Use **Info** for file/performance details, **Viewing Tools** for display controls, and **Labels** for review. **Save** writes portable review files; browser recovery is separate.
+Choose **Load a recording** and pick **EDF / EDF+**, **MAT + DAT**, or **MAT**. Use **Files** or **Folder**, or drop files or a folder onto the loader. The first recording opens automatically. Use **Info** for file and performance details, **Viewing Tools** for display controls, and **Labels** for review. **Save** writes portable review files.
 
 ## Documentation
 

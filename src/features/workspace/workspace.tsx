@@ -4,7 +4,7 @@ File Dependencies: src/features/waveform/background-recording-overview.ts,
   src/infrastructure/recordings/bids-companions.ts, src/features/waveform/bipolar-montage.ts,
   src/features/waveform/channel-layout.ts, src/features/waveform/cursor-readout.ts,
   src/features/directory/directory-event-client.ts, src/features/directory/directory-event-index.ts,
-  src/features/directory/directory-import-filters.tsx, src/features/directory/directory-import.ts,
+  src/features/directory/directory-import.ts,
   src/features/directory/directory-review-resume.ts, src/features/directory/directory-sessions.tsx,
   src/features/directory/directory-tab-layout.ts, src/features/waveform/display-gain.ts,
   src/features/waveform/display-overlap.ts, src/features/waveform/display-processing-worker-client.ts,
@@ -88,13 +88,12 @@ import { describeRawDatLayout, parseRawDatChannelNames } from "../recordings/raw
 import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport } from "../recordings/mat-import";
 import { DirectoryImportError, planDirectoryImport, directoryRecordingFiles, type DirectoryImportFormat, type DirectoryImportPlan, type DirectoryRecording } from "../directory/directory-import";
 import { DirectoryImportFailures, DirectorySessions, type DirectorySessionStatus } from "../directory/directory-sessions";
-import { DirectoryImportFilters } from "../directory/directory-import-filters";
 import { directoryReviewCache, indexReviewRows, isReviewCsv, loadDirectoryReviewCsvs, reviewRowMatches } from "../directory/directory-review-resume";
 import { adjacentDirectoryRecording, directoryTabHeaders } from "../directory/directory-tab-layout";
 import { SessionTabTitle } from "./session-tab-title";
 import { WorkspaceTabs, ToolbarCustomizer } from "./workspace-navigation";
 import { WORKSPACE_TABS, INFO_TABS, LABEL_TABS, VIEW_TOOL_SECTIONS, WORKSPACE_TOOLS, isLabelToolbarTool, normalizeWorkspaceLayout, type WorkspaceTab, type InfoTab, type LabelTab, type ToolbarToolId, type WorkspaceToolId } from "./workspace-layout";
-import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection, isUnmappedDatSelection } from "../recordings/import-selection";
+import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection } from "../recordings/import-selection";
 import { scanDirectoryEvents, findNextDirectoryEvent, nextTimedEvent } from "../directory/directory-event-client";
 import type { DirectoryTimedEvent } from "../directory/directory-event-index";
 import { edfRecordingLabels, mergeRecordingLabels, recordingLabelAnnotations, validRecordingLabel, type RecordingLabel } from "../annotations/recording-labels";
@@ -1289,6 +1288,8 @@ export default function Home() {
   const directoryConfirmationRef = useRef<DirectoryOpenRequest | null>(null);
   const guidedFilesInputRef = useRef<HTMLInputElement | null>(null);
   const guidedDirectoryInputRef = useRef<HTMLInputElement | null>(null);
+  const pickedRecordingFormatRef = useRef<ImportChoice | null>(null);
+  const folderPreparingRef = useRef(false);
   const directoryImportRunnerRef = useRef<(files: File[], format: DirectoryImportFormat, keepSeparate?: boolean, csvReviewRows?: MatlabAnnotationRow[]) => Promise<DirectorySessionStatus | undefined>>(async () => undefined);
   const sourceReviewCsvRowsRef = useRef(new WeakMap<SignalSource, MatlabAnnotationRow[]>());
   const sourceVerificationRef = useRef(false);
@@ -1537,7 +1538,8 @@ export default function Home() {
   const [pendingLabel, setPendingLabel] = useState<{ name: string; add: (confidence: number) => void } | null>(null);
   const [queueDetailTarget, setQueueDetailTarget] = useState<{ kind: "annotation" | "candidate"; id: string } | null>(null);
   const [showImport, setShowImportOpen] = useState(false);
-  const [importPickerKind, setImportPickerKind] = useState<"files" | "directory" | null>(null);
+  const [importChoice, setImportChoice] = useState<ImportChoice | null>(null);
+  const [stagedDirectoryPlan, setStagedDirectoryPlan] = useState<DirectoryImportPlan | null>(null);
   const [stagedImportFiles, setStagedImportFiles] = useState<File[]>([]);
   const [portableReviewFile, setPortableReviewFile] = useState<File | null>(null);
   const [pendingAnnotationCsv, setPendingAnnotationCsv] = useState<{ name: string; data: ReturnType<typeof parseRecordingLabelsCsv> } | null>(null);
@@ -1546,13 +1548,13 @@ export default function Home() {
   const setShowImport = useCallback((open: boolean) => {
     setShowImportOpen(open);
     if (!open) {
-      setImportPickerKind(null);
+      setImportChoice(null);
+      setStagedDirectoryPlan(null);
       setStagedImportFiles([]);
       setPortableReviewFile(null);
       setPendingAnnotationCsv(null);
     }
   }, []);
-  const [stagedDirectoryPlan, setStagedDirectoryPlan] = useState<DirectoryImportPlan | null>(null);
   const [directoryCatalog, setDirectoryCatalog] = useState<DirectoryCatalog | null>(null);
   const [directoryCatalogs, setDirectoryCatalogs] = useState<DirectoryCatalog[]>([]);
   const [reviewerProfileId, setReviewerProfileId] = useState("");
@@ -1591,7 +1593,6 @@ export default function Home() {
     document.querySelector<HTMLElement>(`[data-session-tab="${activeSessionId}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeSessionId, sessionTabs]);
-  const [importChoice, setImportChoice] = useState<ImportChoice | null>(null);
   const [showProjectSave, setShowProjectSave] = useState(false);
   const [projectSaveBusy, setProjectSaveBusy] = useState(false);
   const [projectSaveError, setProjectSaveError] = useState("");
@@ -1624,6 +1625,17 @@ export default function Home() {
   const [pendingLegacyMatFile, setPendingLegacyMatFile] = useState<File | null>(null);
   const [pendingLegacyMeta, setPendingLegacyMeta] = useState<LegacyMatMetadata | null>(null);
   const [pendingImportFiles, setPendingImportFiles] = useState<File[]>([]);
+  /** Dismisses the loader and discards an unfinished DAT mapping. */
+  const cancelRecordingImport = useCallback(() => {
+    if (importBusyRef.current || folderPreparingRef.current) return;
+    directoryConfirmationRef.current = null;
+    setUploadError(null);
+    setPendingDat(null);
+    setPendingLegacyMatFile(null);
+    setPendingLegacyMeta(null);
+    setPendingImportFiles([]);
+    setShowImport(false);
+  }, [setShowImport]);
   const [selectedLegacyEventIndices, setSelectedLegacyEventIndices] = useState<Set<number>>(new Set());
   const [datMapping, setDatMapping] = useState<RawDatMapping>({ sampleRate: 0, channelCount: 0, physicalScale: "" });
   const [datChannelNamesText, setDatChannelNamesText] = useState("");
@@ -6019,11 +6031,11 @@ export default function Home() {
     return result;
   };
 
-  /** Handles the selected recording files. */
-  const handleSelectedRecordingFiles = async (files: File[], fromDirectory = false, selectedFormat: DirectoryImportFormat | null = null, confirmSelection = false) => {
-    if (importBusyRef.current || (!files.length && !fromDirectory)) return;
+  /** Opens a complete file or folder selection and retains unfinished MAT/DAT pairs. */
+  const handleSelectedRecordingFiles = async (files: File[], fromDirectory = false, selectedFormat: DirectoryImportFormat | null = null) => {
+    if (importBusyRef.current || folderPreparingRef.current || (!files.length && !fromDirectory)) return;
+    folderPreparingRef.current = true;
     setStagedDirectoryPlan(null);
-    setStagedImportFiles([]);
     directoryConfirmationRef.current = null;
     setUploadError(null);
     setFolderPreparing(true);
@@ -6032,33 +6044,42 @@ export default function Home() {
       const reviewJson = !fromDirectory ? files.find((file) => /_workspace\.json$/i.test(file.name)
         || (files.length === 1 && /\.json$/i.test(file.name))) : undefined;
       const reviewCsv = !fromDirectory ? files.find((file) => /\.csv$/i.test(file.name)) : undefined;
-      let importedCsv = pendingAnnotationCsv;
+      const review = { reviewerId: reviewerProfileId, workspaceFile: portableReviewFile, annotationCsv: pendingAnnotationCsv };
       if (reviewJson) {
         const workspace = await readReviewWorkspace(reviewJson);
-        setPortableReviewFile(reviewJson);
-        setReviewerProfileId(workspace.reviewerId);
+        review.workspaceFile = reviewJson;
+        review.reviewerId = workspace.reviewerId;
+        setPortableReviewFile(review.workspaceFile);
+        setReviewerProfileId(review.reviewerId);
       }
       if (reviewCsv) {
-        if (!reviewJson) setPortableReviewFile(null);
+        if (!reviewJson) {
+          review.workspaceFile = null;
+          setPortableReviewFile(null);
+        }
         if (reviewCsv.size > 64 * 1024 * 1024) throw new Error("The annotation CSV exceeds 64 MiB.");
         const data = parseRecordingLabelsCsv(await reviewCsv.text());
-        importedCsv = { name: reviewCsv.name, data };
-        setPendingAnnotationCsv(importedCsv);
-        if (data.reviewer) setReviewerProfileId(normalizeReviewerId(data.reviewer));
+        review.annotationCsv = { name: reviewCsv.name, data };
+        setPendingAnnotationCsv(review.annotationCsv);
+        if (data.reviewer) {
+          review.reviewerId = normalizeReviewerId(data.reviewer);
+          setReviewerProfileId(review.reviewerId);
+        }
       }
       const recordingFiles = files.filter((file) => file !== reviewJson && file !== reviewCsv);
       if (!recordingFiles.length) { setShowImport(true); return; }
+      setStagedImportFiles([]);
       const stagedFiles = pendingDat && !pendingLegacyMatFile
         ? pendingImportFiles.filter((file) => !/\.mat$/i.test(file.name))
         : stagedImportFiles;
       const filesWithCompanion = fromDirectory || selectedFormat === "mat" ? recordingFiles : completeStagedMatDatSelection(stagedFiles, recordingFiles);
-      if (confirmSelection && selectedFormat !== "mat" && pendingDat && !pendingLegacyMatFile && filesWithCompanion === recordingFiles
+      if (selectedFormat !== "mat" && pendingDat && !pendingLegacyMatFile && filesWithCompanion === recordingFiles
         && recordingFiles.every((file) => /\.mat$/i.test(file.name))) {
         const expected = pendingDat.name.replace(/\.dat$/i, ".mat");
         throw new DirectoryImportError("MISSING_PAIR", `Choose ${expected} to match ${pendingDat.name}, or confirm the raw DAT layout below.`, recordingFiles.map((file) => file.name));
       }
       let selection = classifyRecordingSelection(filesWithCompanion, fromDirectory, selectedFormat);
-      if (selection.kind === "files" && selectedFormat !== "mat-dat" && (reviewJson || portableReviewFile || importedCsv) && selection.files.some((file) => SUPPORTED_RECORDING_EXTENSIONS.has(recordingExtension(file)))) {
+      if (selection.kind === "files" && selectedFormat !== "mat-dat" && (review.workspaceFile || review.annotationCsv) && selection.files.some((file) => SUPPORTED_RECORDING_EXTENSIONS.has(recordingExtension(file)))) {
         const primary = choosePrimaryRecording(selection.files)!;
         const extension = recordingExtension(primary);
         const format = extension === "edf" ? "edf" : selection.files.some((file) => /\.dat$/i.test(file.name)) ? "mat-dat" : "mat";
@@ -6079,8 +6100,10 @@ export default function Home() {
           : selection.plan;
         if (controller.signal.aborted) return;
         setStagedDirectoryPlan(plan);
-        if (plan.recordings.length) void scanDirectoryEvents(plan, controller.signal, () => {}, false, true).catch(() => {});
-      } else if (confirmSelection && (selectedFormat === "mat-dat" || !isUnmappedDatSelection(selection.files))) {
+        if (!plan.recordings.length) return;
+        void scanDirectoryEvents(plan, controller.signal, () => {}, false, true).catch(() => {});
+        await submitGuidedImport(plan, review);
+      } else if (selectedFormat === "mat-dat" && selection.files.some((file) => /\.(mat|dat)$/i.test(file.name))) {
         setPendingDat(null);
         setStagedImportFiles(selection.files);
         setShowImport(true);
@@ -6094,22 +6117,24 @@ export default function Home() {
         files: error instanceof DirectoryImportError ? error.paths.slice(0, 8) : [],
       });
       setShowImport(true);
-    } finally { setFolderPreparing(false); }
+    } finally {
+      folderPreparingRef.current = false;
+      setFolderPreparing(false);
+    }
   };
 
-  /** Prepares detected files for confirmation in the recording loader. */
-  const stageDetectedImport = (event: ChangeEvent<HTMLInputElement>) => {
+  /** Opens the files or directory returned by the picker using its selected format. */
+  const handleRecordingPickerChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     const fromDirectory = Boolean(event.target.webkitdirectory);
     event.target.value = "";
-    if (!files.length) return;
-    const selectedFormat = fromDirectory || importChoice === "mat" || importChoice === "mat-dat" ? importChoice : null;
-    void handleSelectedRecordingFiles(files, fromDirectory, selectedFormat, true);
+    if (!files.length && !fromDirectory) return;
+    void handleSelectedRecordingFiles(files, fromDirectory, pickedRecordingFormatRef.current);
   };
 
   /** Handles the dropped recording files. */
   const handleDroppedRecordingFiles = async (transfer: DataTransfer, allowDirectories = false) => {
-    if (importBusyRef.current) return;
+    if (importBusyRef.current || folderPreparingRef.current) return;
     const selectedFormat = allowDirectories ? importChoice : null;
     importBusyRef.current = true;
     setImportBusy(true);
@@ -6129,35 +6154,28 @@ export default function Home() {
       importBusyRef.current = false;
       setImportBusy(false);
     }
-    if (selection) await handleSelectedRecordingFiles(selection.files, selection.directory, selectedFormat, selectedFormat === "mat-dat");
+    if (selection) await handleSelectedRecordingFiles(selection.files, selection.directory, selectedFormat);
   };
 
-  /** Chooses the import type. */
+  /** Sets the format for native selections and drops in the recording loader. */
   const chooseImportType = (choice: ImportChoice) => {
-    if (importBusyRef.current) return;
-    setImportChoice((current) => current === choice ? null : choice);
-    setImportPickerKind(null);
-    const switchingMatMode = (choice === "mat" && stagedDirectoryPlan?.format === "mat-dat")
-      || (choice === "mat-dat" && stagedDirectoryPlan?.format === "mat")
-      || (choice !== "edf" && stagedImportFiles.some((file) => /\.(mat|dat)$/i.test(file.name)));
-    if (switchingMatMode) {
+    if (importBusyRef.current || folderPreparingRef.current) return;
+    if (choice !== importChoice) {
       folderIndexAbortRef.current?.abort();
       setStagedDirectoryPlan(null);
       setStagedImportFiles([]);
       setUploadError(null);
     }
+    setImportChoice(choice);
   };
 
-  /** Opens the import picker. */
-  const openImportPicker = (kind: "files" | "directory") => {
-    if (importBusyRef.current) return;
+  /** Opens the requested native picker during the user's click. */
+  const openImportPicker = (kind: "files" | "directory", format = importChoice) => {
+    if (importBusyRef.current || folderPreparingRef.current) return;
     const input = kind === "directory" ? guidedDirectoryInputRef.current : guidedFilesInputRef.current;
     if (!input) return;
-    setImportPickerKind(kind);
-    // Configure and open within this click, retaining the browser's user activation.
-    // Do not clear an existing collection until replacement files are actually selected.
-    // Keep companions and recordings with generic file types selectable in OS pickers.
-    // A chosen format filters directory contents after the browser grants access.
+    pickedRecordingFormatRef.current = format;
+    // Keep companions and recordings with generic file types visible in the picker.
     input.accept = "";
     input.multiple = true;
     input.value = "";
@@ -6165,7 +6183,6 @@ export default function Home() {
   };
 
   const guidedImportReady = Boolean(stagedDirectoryPlan?.recordings.length);
-  const stagedPairMissingCompanion = importChoice === "mat-dat" && stagedImportFiles.some((file) => /\.(mat|dat)$/i.test(file.name));
 
   // Wait for the selected tab's render before calling its import closure.
   // Calling immediately after setActiveSessionId would load into the old tab.
@@ -6177,7 +6194,8 @@ export default function Home() {
   useTutorialMilestones({
     scope: activeSessionId, stateKey: sessionKey, recording: hasRecording ? meta.id : null,
     importOpen: showImport, importFormat: importChoice, filesReady: guidedImportReady || Boolean(pendingDat) || stagedImportFiles.length > 0,
-    directoryFilesReady: guidedImportReady && importPickerKind !== "files",
+    directoryFilesReady: Boolean(stagedDirectoryPlan?.recordings[0]?.primary.webkitRelativePath
+      || queuedDirectoryOpen?.files[0]?.webkitRelativePath),
     directoryListOpen: showDirectorySessions && Boolean(directoryCatalog), settingsOpen: showSettings, biasLocks,
     channelsOpen: showChannels, montage, gain, clamp: traceDisplayMode,
     groups: anatomicalGroups, playing, labelFilterOpen: showLabelVisibilityFilter, olderReviewOpen: olderReviews !== null,
@@ -6245,11 +6263,12 @@ export default function Home() {
     try { localStorage.setItem("neurotrace:reviewer-id", review.reviewerId); } catch { /* optional preference */ }
   };
 
-  /** Opens the confirmed file or folder selection with the chosen review settings. */
-  const submitGuidedImport = async (plan = stagedDirectoryPlan) => {
-    if (!guidedImportReady || !plan?.recordings.length || importBusyRef.current || queuedDirectoryOpenRef.current) return;
-    if (plan.format !== "neurotrace" && (reviewerProfileId.trim() || portableReviewFile || pendingAnnotationCsv)) {
-      const reviewerId = normalizeReviewerId(reviewerProfileId);
+  /** Opens a collection with the review inputs parsed from the same file selection. */
+  const submitGuidedImport = async (plan = stagedDirectoryPlan,
+    review = { reviewerId: reviewerProfileId, workspaceFile: portableReviewFile, annotationCsv: pendingAnnotationCsv }) => {
+    if (!plan?.recordings.length || importBusyRef.current || queuedDirectoryOpenRef.current) return;
+    if (plan.format !== "neurotrace" && (review.reviewerId.trim() || review.workspaceFile || review.annotationCsv)) {
+      const reviewerId = normalizeReviewerId(review.reviewerId);
       if (!reviewerId) {
         setUploadError({ title: "Review workspace needs a reviewer ID and recordings",
           message: "Use letters, numbers, or hyphens in your reviewer ID and select the original EDF or MATLAB recordings.", files: [] });
@@ -6267,11 +6286,11 @@ export default function Home() {
         const workspaceFiles = plan.supportingFiles.filter((file) => isReviewWorkspaceFile(file)
           && file.name.toUpperCase().startsWith(`REVIEWER-${reviewerId}_REVIEW-`));
         const local = await listReviewWorkspaces(folderKey, reviewerId).catch(() => []);
-        if (pendingAnnotationCsv && !portableReviewFile) {
-          const signature = normalizeReviewerId(pendingAnnotationCsv.data.reviewer);
+        if (review.annotationCsv && !review.workspaceFile) {
+          const signature = normalizeReviewerId(review.annotationCsv.data.reviewer);
           if (signature && signature !== reviewerId) throw new Error("The CSV belongs to a different reviewer ID.");
-          const pass = Math.max(pendingAnnotationCsv.data.reviewSessionId, ...local.map((review) => review.reviewSessionId + 1));
-          const restored = await reviewWorkspaceFromCsv(pendingAnnotationCsv.data, plan, reviewerId, pass);
+          const pass = Math.max(review.annotationCsv.data.reviewSessionId, ...local.map((review) => review.reviewSessionId + 1));
+          const restored = await reviewWorkspaceFromCsv(review.annotationCsv.data, plan, reviewerId, pass);
           importBusyRef.current = false;
           setImportBusy(false);
           openReviewerFolder(plan, restored, false);
@@ -6283,8 +6302,8 @@ export default function Home() {
           if (workspace?.reviewerId === reviewerId && workspace.folderKey === folderKey) candidates.push(workspace);
         }
         let selected: ReviewWorkspace | undefined;
-        if (portableReviewFile) {
-          selected = await readReviewWorkspace(portableReviewFile);
+        if (review.workspaceFile) {
+          selected = await readReviewWorkspace(review.workspaceFile);
           if (selected.reviewerId !== reviewerId) throw new Error("This workspace belongs to a different reviewer.");
           selected = await reconnectReviewWorkspace(selected, plan);
           candidates.push(selected);
@@ -6666,7 +6685,7 @@ export default function Home() {
         else if (queueDetailEntry) setQueueDetailTarget(null);
         else if (showProjectSave && !projectSaveBusy) setShowProjectSave(false);
         else if (showLabelLibrary) setShowLabelLibrary(false);
-        else if (showImport && !importBusy) setShowImport(false);
+        else if (showImport) cancelRecordingImport();
         else if (showDirectorySessions && !importBusy) setShowDirectorySessions(false);
         return;
       }
@@ -6773,7 +6792,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [acceptActiveCandidate, activeCandidate, activeCandidateAnnotation, activeCandidateItem, activeCandidateVisible, activeFilteredQueueIndex, addAnnotation, candidates, commitSelected, confirmCommit.length, controlBindings, clearChannelSelection, cursorLocked, cursorTime, deleteSelectedAnnotations, filteredQueueEntries, hasRecording, importBusy, markOnset, moveSelectedAnnotations, olderReviews, pendingLabel, placePaletteLabel, projectSaveBusy, queueDetailEntry, redo, selectInstanceQueueEntry, selectedAnnotation, selectedAnnotationIds, setShowImport, setViewStartSafe, showAnnotationEditor, showChannels, showDirectorySessions, showEphysLabelPicker, showLabelLibrary, showLabelVisibilityFilter, showHelp, showImport, showProjectSave, showSessionMap, showSettings, timebase, undo, zoomTimeWindow]);
+  }, [acceptActiveCandidate, activeCandidate, activeCandidateAnnotation, activeCandidateItem, activeCandidateVisible, activeFilteredQueueIndex, addAnnotation, cancelRecordingImport, candidates, commitSelected, confirmCommit.length, controlBindings, clearChannelSelection, cursorLocked, cursorTime, deleteSelectedAnnotations, filteredQueueEntries, hasRecording, importBusy, markOnset, moveSelectedAnnotations, olderReviews, pendingLabel, placePaletteLabel, projectSaveBusy, queueDetailEntry, redo, selectInstanceQueueEntry, selectedAnnotation, selectedAnnotationIds, setViewStartSafe, showAnnotationEditor, showChannels, showDirectorySessions, showEphysLabelPicker, showLabelLibrary, showLabelVisibilityFilter, showHelp, showImport, showProjectSave, showSessionMap, showSettings, timebase, undo, zoomTimeWindow]);
 
   const overviewLeft = (Math.max(0, viewStart) / Math.max(1, meta.durationSec)) * 100;
   const overviewWidth = Math.min(100, ((Math.min(meta.durationSec, viewStart + timebase) - Math.max(0, viewStart)) / Math.max(1, meta.durationSec)) * 100);
@@ -7122,10 +7141,10 @@ export default function Home() {
         event.preventDefault();
         fileDragDepthRef.current = 0;
         setFileDragActive(false);
-        if (!importBusyRef.current) void handleDroppedRecordingFiles(event.dataTransfer);
+        if (!importBusyRef.current) void handleDroppedRecordingFiles(event.dataTransfer, !pendingDat);
       }}
     >
-      {fileDragActive && <div className="file-drop-overlay" aria-hidden="true"><span>＋</span><strong>Add recordings, companions, or custom definitions</strong><small>Dictionaries, words, equations, filters, labels, and channel groups are accepted</small></div>}
+      {fileDragActive && <div className="file-drop-overlay" aria-hidden="true"><span>＋</span><strong>Drop files or a folder</strong><small>Recordings, companions, and custom definitions are accepted</small></div>}
       <header className="topbar">
         <div className="brand-lockup">
           <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /><i /></span>
@@ -7924,7 +7943,7 @@ export default function Home() {
               <span className="empty-load-mark" aria-hidden="true">＋</span>
               <strong>Load a recording to begin</strong>
               <span>Open a single recording or a full directory of EDF / EDF+, MATLAB, or MAT + DAT sessions.</span>
-              <small>Drop individual files, including MAT + DAT pairs. Use Folder to choose a directory.</small>
+              <small>Drop files or a folder here.</small>
             </button>
           </div>}
           </>}
@@ -8042,8 +8061,8 @@ export default function Home() {
         onClear={directoryCatalog.review ? () => void closeReviewerFolder() : clearDirectoryCatalog}
       />}
 
-      {showImport && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !importBusy && !folderPreparing) setShowImport(false); }}>
-        <div id="recording-import-dialog" className="modal import-modal" data-tutorial="import" role="dialog" aria-modal="true" aria-label="Load recording" tabIndex={-1}
+      {showImport && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelRecordingImport(); }}>
+        <div id="recording-import-dialog" className={pendingDat ? "modal import-modal" : "modal import-modal format-picker-modal"} data-tutorial="import" role="dialog" aria-modal="true" aria-label="Load recording" tabIndex={-1}
           onDrop={(event) => {
             if (!event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
@@ -8053,85 +8072,43 @@ export default function Home() {
             if (!importBusyRef.current && !folderPreparing) void handleDroppedRecordingFiles(event.dataTransfer, !pendingDat);
           }}
         >
-          <button className="modal-close" disabled={importBusy || folderPreparing} onClick={() => setShowImport(false)} aria-label="Close">×</button>
-          <span className="modal-eyebrow">OPEN RECORDINGS</span>
-          <h2>{pendingDat ? "Enter the DAT layout" : "Open recordings"}</h2>
-          <p>{pendingDat
-            ? "The signal bytes are ready. Confirm the recording details before opening them."
-            : "Choose files or a folder. OpenNeurotrace detects the recording format from your selection."}</p>
-          {folderPreparing && <div className="folder-loading" role="status" aria-live="polite"><span className="loading-spinner" />Loading…</div>}
-          <input ref={guidedFilesInputRef} hidden type="file" multiple disabled={importBusy || folderPreparing} onChange={stageDetectedImport} />
+          <button className="modal-close" disabled={importBusy || folderPreparing} onClick={cancelRecordingImport} aria-label="Close">×</button>
+          <h2>{pendingDat ? "Enter the DAT layout" : "What file type?"}</h2>
+          {pendingDat && <p>Confirm the recording details to open the DAT.</p>}
+          {(folderPreparing || importBusy) && <div className="folder-loading" role="status"><span className="loading-spinner" />Loading…</div>}
+          <input ref={guidedFilesInputRef} hidden type="file" multiple disabled={importBusy || folderPreparing} onChange={handleRecordingPickerChange} />
           {!pendingDat && <>
-            <input ref={(element) => { guidedDirectoryInputRef.current = element; if (element) element.webkitdirectory = true; }} hidden type="file" multiple disabled={importBusy || folderPreparing} onChange={stageDetectedImport} />
-            <section className="recording-import-actions" data-tutorial="import-files" aria-label="Choose files or folder">
-              <div>
-                <button type="button" className="button" disabled={importBusy || folderPreparing} onClick={() => openImportPicker("files")}>Files</button>
-                <button type="button" className="button" data-tutorial="import-folder" disabled={importBusy || folderPreparing} onClick={() => openImportPicker("directory")}>Folder</button>
-              </div>
-            </section>
-            <label className="form-field import-reviewer"><span>Reviewer ID (optional)</span>
-              <input value={reviewerProfileId} maxLength={32} placeholder="R017" disabled={importBusy || folderPreparing}
-                onChange={(event) => setReviewerProfileId(event.target.value)} />
-            </label>
-            {(portableReviewFile || pendingAnnotationCsv) && <p role="status">
-              {portableReviewFile?.name || pendingAnnotationCsv?.name} ready. Select the original recording files or folder.
-            </p>}
-            <p>Choose MAT for embedded waveforms or MAT + DAT for matching pairs.</p>
+            <input ref={(element) => { guidedDirectoryInputRef.current = element; if (element) element.webkitdirectory = true; }} hidden type="file" multiple disabled={importBusy || folderPreparing} onChange={handleRecordingPickerChange} />
             <div className="format-cards" data-tutorial="import-formats" role="group" aria-label="Recording formats">
-              <button type="button" aria-label="EDF / EDF+" aria-pressed={importChoice === "edf"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("edf")}><strong>EDF / EDF+</strong><span>Calibrated .edf recordings</span></button>
-              <button type="button" aria-label="MAT" aria-pressed={importChoice === "mat"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("mat")}><strong>MAT</strong><span>Standalone .mat recordings</span></button>
-              <button type="button" aria-label="MAT + DAT" aria-pressed={importChoice === "mat-dat"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("mat-dat")}><strong>MAT + DAT</strong><span>Matching .mat + .dat pairs</span></button>
+              <button type="button" aria-pressed={importChoice === "edf"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("edf")}>EDF / EDF+</button>
+              <button type="button" aria-pressed={importChoice === "mat-dat"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("mat-dat")}>MAT + DAT</button>
+              <button type="button" aria-pressed={importChoice === "mat"} disabled={importBusy || folderPreparing} onClick={() => chooseImportType("mat")}>MAT</button>
             </div>
-            <div className="recording-import-drop-hint">
-              <strong>Or drop files or a folder here</strong>
-              <p>For MAT + DAT, choose files with the same name before the extension, or choose their folder.</p>
-            </div>
-            {stagedImportFiles.length > 0 && <section className="guided-import" aria-label="Detected files">
-              <header><strong>{stagedPairMissingCompanion ? "Choose the matching MAT or DAT file" : stagedImportFiles.some((file) => /\.dat$/i.test(file.name)) && stagedImportFiles.some((file) => /\.mat$/i.test(file.name))
-                ? "MAT + DAT pair detected" : "Ready to open"}</strong><b>{importBusy ? "Opening…" : "Detected"}</b></header>
-              <div className="directory-import-summary"><ul aria-label="Selected files">
-                {stagedImportFiles.slice(0, 5).map((file, index) => <li key={index}>{file.name}</li>)}
-              </ul>{stagedImportFiles.length > 5 && <small>And {stagedImportFiles.length - 5} more files.</small>}</div>
-              <footer><span>Files stay on this device.</span>
-                {!stagedPairMissingCompanion && stagedImportFiles.some((file) => recordingExtension(file) === "dat") &&
-                  <button type="button" className="button secondary" disabled={importBusy || folderPreparing}
-                    onClick={() => void handleUploadedFiles(stagedImportFiles, false, true)}>Edit DAT mapping</button>}
-                <button type="button" className="button primary" data-tutorial="import-open" disabled={importBusy || folderPreparing || stagedPairMissingCompanion}
-                  onClick={() => void handleUploadedFiles(stagedImportFiles)}>Open selected files</button>
-              </footer>
-            </section>}
-            {stagedDirectoryPlan && <section className="guided-import" aria-label="Detected session collection">
-              <header>
-                <div><strong>Session collection detected</strong>
-                  <span>Only recordings matching the collection format are included. Other recording types are ignored when you choose a folder format.</span></div>
-                <b>{importBusy ? "Opening…" : "Detected"}</b>
-              </header>
-              <div className="directory-import-summary" role="status">
-                {guidedImportReady ? <>
-                  <strong>{stagedDirectoryPlan.recordings.length} sessions found</strong>
-                  <p>Ready to open {stagedDirectoryPlan.format === "edf" ? "EDF / EDF+" : stagedDirectoryPlan.format === "mat" ? "standalone MAT" : "paired MAT + DAT"} recordings. File contents are checked when each session opens.</p>
-                  <p>The first matching recording opens when you confirm.</p>
-                </> : <strong>{stagedDirectoryPlan.format === "mat" ? "No standalone MAT recordings found" : "No complete MAT + DAT pairs found"}</strong>}
-                <DirectoryImportFailures plan={stagedDirectoryPlan} initiallyOpen />
-              </div>
-                {guidedImportReady && stagedDirectoryPlan.format !== "neurotrace" && <div className="review-folder-setup">
-                  <small>{reviewerProfileId ? `Reviewing as ${reviewerProfileId}` : "Enter a reviewer ID above for autosave. Leave blank to browse."}</small>
-                  <label><input type="checkbox" checked={startBlindReview} disabled={importBusy || folderPreparing} onChange={(event) => setStartBlindReview(event.target.checked)} /> Blind review (forward only)</label>
-                  <label className="form-field"><span>Open workspace JSON (optional)</span><input type="file" accept=".json,application/json"
-                    disabled={importBusy || folderPreparing} onChange={(event) => setPortableReviewFile(event.target.files?.[0] ?? null)} /></label>
-                </div>}
-                {guidedImportReady && <DirectoryImportFilters plan={stagedDirectoryPlan} busy={importBusy} onLoad={submitGuidedImport} />}
-            </section>}
+            {importChoice && <div className="recording-pickers" data-tutorial="import-files" role="group" aria-label="Choose files or folder">
+              <button type="button" className="button" disabled={importBusy || folderPreparing} onClick={() => openImportPicker("files")}>Files</button>
+              <button type="button" className="button" data-tutorial="import-folder" disabled={importBusy || folderPreparing} onClick={() => openImportPicker("directory")}>Folder</button>
+            </div>}
+            {(portableReviewFile || pendingAnnotationCsv) && <p role="status">
+              {portableReviewFile?.name || pendingAnnotationCsv?.name} ready. Choose the original recordings or drop their folder here.
+            </p>}
+            {stagedImportFiles.length > 0 && <div className="directory-import-summary" role="status">
+              <strong>Choose the matching MAT or DAT file</strong>
+              <p>{stagedImportFiles.find((file) => /\.(mat|dat)$/i.test(file.name))?.name}</p>
+            </div>}
+            {stagedDirectoryPlan && !guidedImportReady && <div className="directory-import-summary" role="status">
+              <strong>{stagedDirectoryPlan.format === "mat" ? "No standalone MAT recordings found" : "No complete MAT + DAT pairs found"}</strong>
+              <DirectoryImportFailures plan={stagedDirectoryPlan} initiallyOpen />
+            </div>}
           </>}
           {uploadError && <div className="upload-error" role="alert" aria-live="assertive">
             <span aria-hidden="true">!</span>
             <div><strong>{uploadError.title}</strong><p>{uploadError.message}</p>{uploadError.files.length > 0 && <small>{uploadError.files.join(" · ")}</small>}</div>
             <button type="button" onClick={() => setUploadError(null)} aria-label="Dismiss upload error">×</button>
           </div>}
-          {pendingDat && <div className="dat-mapper">
+          {pendingDat && <div className="dat-mapper" data-tutorial="import-dat-mapping">
             <div><span className="file-type">DAT</span><div><strong>{pendingDat.name}</strong><small>Signed int16 · little-endian</small></div></div>
             {!pendingLegacyMatFile && <button type="button" className="button secondary"
-              disabled={importBusy || folderPreparing} onClick={() => openImportPicker("files")}>Choose matching MAT</button>}
+              disabled={importBusy || folderPreparing} onClick={() => openImportPicker("files", null)}>Choose matching MAT</button>}
             <p>{pendingLegacyMeta ? `Companion MAT metadata found ${pendingLegacyMeta.channelLabels.length || pendingLegacyMeta.channelCount || 0} channels and ${pendingLegacyMeta.recordingLabels.length} recording labels. All valid labels will be imported automatically, including non-seizure markers and repeated occurrences. They remain unreviewed. ${datMapping.channelCount < 100 ? "The separate MATLAB seizure-review workflow requires 100 channels; automatic label import does not. " : ""}Confirm the timing and scale below.` : "Enter and confirm the raw binary layout. Zero means the timing/channel mapping is still unknown; the recording cannot open until those fields are verified."}</p>
             <div className="mapper-fields"><label><span>Sample rate</span><input type="number" value={datMapping.sampleRate} onChange={(event) => setDatMapping((current) => ({ ...current, sampleRate: Number(event.target.value) }))} /><small>Hz</small></label><label><span>Channels</span><input type="number" value={datMapping.channelCount} onChange={(event) => setDatMapping((current) => ({ ...current, channelCount: Number(event.target.value) }))} /></label><label><span>Scale (optional)</span><input type="number" step="0.001" min="0.000001" placeholder="Raw counts" value={datMapping.physicalScale} onChange={(event) => setDatMapping((current) => ({ ...current, physicalScale: event.target.value === "" ? "" : Number(event.target.value) }))} /><small>µV/count</small></label></div>
             <p className="dat-scale-note">Use sessionInfo.sFile.header.sample_rate and num_channels. DAT bytes do not contain these values; do not use LoadBinary&apos;s defaults unless independently confirmed. Layout: channel 1, channel 2, … for each sample; int16, little-endian, no header.</p>
@@ -8162,7 +8139,6 @@ export default function Home() {
             </fieldset>}
             <button className="button primary wide" disabled={!Number.isFinite(datMapping.sampleRate) || !(datMapping.sampleRate > 0) || !Number.isInteger(datMapping.channelCount) || !(datMapping.channelCount > 0) || !datPhysicalScaleValid || Boolean(datChannelNames.error) || !datLayout?.frames} onClick={confirmDatImport}>Confirm mapping &amp; open DAT</button>
           </div>}
-          <div className="research-notice"><span>✦</span><p><strong>Research annotation workspace.</strong> Not for diagnosis or autonomous clinical decision-making. Hospital deployment still requires institutional privacy, security, and validation review.</p></div>
         </div>
       </div>}
 
@@ -8281,6 +8257,12 @@ export default function Home() {
             <button type="button" role="switch" className="bias-locks-toggle" aria-checked={biasLocks}
               aria-labelledby="bias-locks-label" aria-describedby="bias-locks-description"
               onClick={() => changeBiasLocks(!biasLocks)}><span aria-hidden="true" />{biasLocks ? "Enabled" : "Disabled"}</button>
+          </section>
+          <section className="settings-section review-folder-setup">
+            <label className="form-field"><span>Folder reviewer ID (optional)</span>
+              <input value={reviewerProfileId} maxLength={32} placeholder="R017" onChange={(event) => setReviewerProfileId(event.target.value)} />
+            </label>
+            <label><input type="checkbox" checked={startBlindReview} onChange={(event) => setStartBlindReview(event.target.checked)} /> Start folders in blind review (forward only)</label>
           </section>
           <ShortcutSettings bindings={controlBindings} onChange={setControlBindings} />
           <section className="settings-section interaction-settings">

@@ -313,7 +313,7 @@ Tracked tool configuration lives in `config/`. Setup generates ignored root entr
 | [directory-sessions.test.mjs](../tests/directory/directory-sessions.test.mjs) | Checks directory sessions behavior with deterministic fixtures and controlled runtime boundaries. |
 | [directory-tab-layout.test.mjs](../tests/directory/directory-tab-layout.test.mjs) | Checks directory tab layout behavior with deterministic fixtures and controlled runtime boundaries. |
 | [directory-workflow.test.mjs](../tests/directory/directory-workflow.test.mjs) | Checks directory workflow behavior with deterministic fixtures and controlled runtime boundaries. |
-| [import-directory-entry.test.mjs](../tests/directory/import-directory-entry.test.mjs) | Execute the real welcome/import JSX: choose a format, then a file or directory picker. |
+| [import-directory-entry.test.mjs](../tests/directory/import-directory-entry.test.mjs) | Exercises the recording format buttons, native picker wiring, and drop targets. |
 | [import-selection.test.mjs](../tests/directory/import-selection.test.mjs) | Checks import selection behavior with deterministic fixtures and controlled runtime boundaries. |
 
 ## tests/fixtures

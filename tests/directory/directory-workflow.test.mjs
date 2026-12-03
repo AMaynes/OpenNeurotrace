@@ -19,7 +19,7 @@ import ts from "typescript";
 import { inspectMatRecording, RawDatSource } from "../../src/infrastructure/recordings/eeg-core.ts";
 import { mergeSelectedFiles, relativeFilePath } from "../../src/infrastructure/recordings/bids-companions.ts";
 import { DirectoryImportError, directoryRecordingFiles, planDirectoryImport } from "../../src/features/directory/directory-import.ts";
-import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection, isUnmappedDatSelection } from "../../src/features/recordings/import-selection.ts";
+import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection } from "../../src/features/recordings/import-selection.ts";
 import { adjacentDirectoryRecording } from "../../src/features/directory/directory-tab-layout.ts";
 import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport } from "../../src/features/recordings/mat-import.ts";
 import { legacyMatFile, standaloneMatFile } from "../fixtures/legacy-mat.mjs";
@@ -59,7 +59,7 @@ function executable(code, result, env) {
 function handler(name, env, helpers = []) {
   return executable([...helpers, name].map(declaration).join("\n"), name, { reviewerProfileId: "", portableReviewFile: null, pendingAnnotationCsv: null, activeReviewIdentity: undefined,
     sessionTabs: [], directoryCatalogWorkspacesRef: { current: new Map() },
-    setQueueSearch() {}, setFolderPreparing() {}, folderIndexAbortRef: { current: null }, scanDirectoryEvents: async () => {},
+    setQueueSearch() {}, setFolderPreparing() {}, folderPreparingRef: { current: false }, folderIndexAbortRef: { current: null }, scanDirectoryEvents: async () => {},
     window: { requestAnimationFrame: (callback) => callback(), setTimeout: (callback) => callback() },
     reviewViewArrival: null, directoryCatalogs: [], directoryReviewCache, isReviewCsv, loadDirectoryReviewCsvs, ...env });
 }
@@ -88,11 +88,12 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Runs the import staging workflow with captured selection state. */
 function stageHarness(format = null) {
-  const calls = [];
-  const env = { importBusyRef: { current: false }, DirectoryImportError, classifyRecordingSelection, completeStagedMatDatSelection, isUnmappedDatSelection,
+  const calls = [], collections = [];
+  const env = { importBusyRef: { current: false }, DirectoryImportError, classifyRecordingSelection, completeStagedMatDatSelection,
     pendingImportFiles: [], pendingLegacyMatFile: null, checkStandaloneMatPlan: async (plan) => plan,
     directoryConfirmationRef: { current: { stale: true } },
-    handleUploadedFiles: async (files) => { calls.push(files); } };
+    handleUploadedFiles: async (files) => { calls.push(files); },
+    submitGuidedImport: async (plan, review) => { collections.push({ plan, review }); } };
   state(env, "importChoice", format);
   state(env, "stagedDirectoryPlan", { stale: true });
   state(env, "stagedImportFiles", []);
@@ -100,36 +101,42 @@ function stageHarness(format = null) {
   state(env, "pendingDat", { stale: true });
   state(env, "showImport", false);
   return {
-    env, calls,
-    async stage(files, fromDirectory = true, selectedFormat = null, confirmSelection = false) {
-      await handler("handleSelectedRecordingFiles", env)(files, fromDirectory, selectedFormat, confirmSelection);
+    env, calls, collections,
+    async stage(files, fromDirectory = true, selectedFormat = null) {
+      await handler("handleSelectedRecordingFiles", env)(files, fromDirectory, selectedFormat);
     },
   };
 }
 
-test("the recording picker completes one loose MAT + DAT pair from successive selections", async () => {
+test("successive picks open a MAT + DAT pair as soon as its companion is chosen", async () => {
   const mat = legacyMatFile({ name: "Example.V1.MAT" });
   const dat = new File([new Int16Array(157)], "example.v1.dat");
-  const matFirst = stageHarness();
-  matFirst.env.pendingDat = null;
-  await matFirst.stage([mat], false, null, true);
-  await matFirst.stage([dat], false, null, true);
-  assert.deepEqual(matFirst.env.stagedImportFiles, [mat, dat]);
-  assert.deepEqual(matFirst.calls, [], "the pair waits for the single Open selected files action");
+  for (const [first, second] of [[mat, dat], [dat, mat]]) {
+    const h = stageHarness("mat-dat");
+    h.env.pendingDat = null;
+    await h.stage([first], false, "mat-dat");
+    assert.deepEqual(h.env.stagedImportFiles, [first]);
+    assert.deepEqual(h.collections, []);
+    assert.deepEqual(h.calls, []);
+    await h.stage([second], false, "mat-dat");
+    assert.deepEqual(h.env.stagedImportFiles, []);
+    assert.equal(h.collections.length, 1);
+    assert.deepEqual(h.collections[0].plan.recordings[0].files, [mat, dat]);
+  }
+});
 
-  const datFirst = stageHarness();
-  datFirst.env.pendingDat = null;
-  await datFirst.stage([dat], false, null, true);
-  assert.deepEqual(datFirst.calls, [[dat]], "a lone DAT offers manual mapping");
-  datFirst.env.pendingDat = dat;
-  datFirst.env.pendingImportFiles = [dat];
-  await datFirst.stage([legacyMatFile({ name: "other.mat" })], false, null, true);
-  assert.equal(datFirst.env.pendingDat, dat, "a wrong companion leaves the DAT available");
-  assert.match(datFirst.env.uploadError.message, /Choose example\.v1\.mat/);
-  await datFirst.stage([mat], false, null, true);
-  assert.deepEqual(datFirst.env.stagedImportFiles, [dat, mat]);
-  assert.equal(datFirst.env.pendingDat, null);
-  assert.equal(datFirst.env.uploadError, null);
+test("an unmapped DAT accepts its matching MAT directly and retains the mapping on mismatches", async () => {
+  const mat = legacyMatFile({ name: "Example.V1.MAT" });
+  const dat = new File([new Int16Array(157)], "example.v1.dat");
+  const h = stageHarness();
+  h.env.pendingDat = dat;
+  h.env.pendingImportFiles = [dat];
+  await h.stage([legacyMatFile({ name: "other.mat" })], false);
+  assert.equal(h.env.pendingDat, dat);
+  assert.match(h.env.uploadError.message, /Choose example\.v1\.mat/);
+  await h.stage([mat], false);
+  assert.deepEqual(h.calls, [[dat, mat]]);
+  assert.equal(h.env.uploadError, null);
 });
 
 test("directory selection auto-detects format and every nested session without opening recording bytes", async () => {
@@ -144,7 +151,8 @@ test("directory selection auto-detects format and every nested session without o
   assert.equal(h.env.pendingDat, null);
   assert.equal(h.env.directoryConfirmationRef.current, null);
   assert.equal(h.env.showImport, true);
-  assert.deepEqual(h.calls, [], "scanning remains lazy");
+  assert.deepEqual(h.calls, [], "collection routing does not decode all recordings");
+  assert.deepEqual(h.collections.map(({ plan }) => plan), [h.env.stagedDirectoryPlan]);
 });
 
 test("mixed-directory rejection clears stale staged plans", async () => {
@@ -176,7 +184,8 @@ test("explicit folder selection keeps the chosen type and never opens ignored re
     assert.equal(h.env.importChoice, format);
     assert.deepEqual(h.env.stagedDirectoryPlan.recordings.map((entry) => entry.primary), [primary]);
     assert.deepEqual(h.env.stagedDirectoryPlan.supportingFiles, [files[4]]);
-    assert.deepEqual(h.calls, [], "filtered directory still opens only on demand");
+    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.collections.map(({ plan }) => plan), [h.env.stagedDirectoryPlan]);
   }
   const empty = stageHarness("edf");
   await empty.stage(files.slice(1), true, "edf");
@@ -186,22 +195,24 @@ test("explicit folder selection keeps the chosen type and never opens ignored re
   assert.deepEqual(empty.calls, []);
 });
 
-test("Standalone MAT checks contents in both pickers and never includes the matching DAT", async () => {
+test("Standalone MAT checks contents for picker and folder drops and omits the matching DAT", async () => {
   for (const fromDirectory of [false, true]) {
     const h = stageHarness("mat");
     h.env.checkStandaloneMatPlan = checkStandaloneMatPlan;
     const metadata = legacyMatFile({ name: "metadata.mat", compressed: true });
     const data = standaloneMatFile({ name: "signal.mat", compressed: true });
-    data.arrayBuffer = () => assert.fail("the folder preview must not decode the waveform");
+    data.arrayBuffer = () => assert.fail("folder preparation must not decode the waveform");
     const dat = new File([new Int16Array(157)], "metadata.dat");
-    await h.stage([metadata, dat, data], fromDirectory, "mat", true);
+    await h.stage([metadata, dat, data], fromDirectory, "mat");
     assert.equal(h.env.uploadError, null);
     assert.deepEqual(h.env.stagedDirectoryPlan.recordings.map(({ primary }) => primary), [data]);
     assert.deepEqual(h.env.stagedDirectoryPlan.supportingFiles, []);
     assert.deepEqual(h.env.stagedDirectoryPlan.matFailures, [
       { filePath: "metadata.mat", reason: "Metadata only. No embedded waveform was found." },
     ]);
-    await h.stage([metadata, dat], fromDirectory, "mat", true);
+    assert.deepEqual(h.collections.map(({ plan }) => plan), [h.env.stagedDirectoryPlan]);
+    await h.stage([metadata, dat], fromDirectory, "mat");
+    assert.equal(h.collections.length, 1, "an empty plan never opens a collection");
     assert.deepEqual(h.env.stagedDirectoryPlan.recordings, []);
     assert.equal(h.env.stagedDirectoryPlan.matFailures[0].filePath, "metadata.mat");
     assert.deepEqual(h.calls, []);
@@ -218,7 +229,25 @@ test("single files route to the existing importer while clearing stale directory
   assert.equal(h.env.uploadError, null);
 });
 
-test("selecting multiple loose recordings also stages a lazy auto-detected collection", async () => {
+test("choosing a workspace JSON with its recording opens with the newly parsed reviewer", async () => {
+  const h = stageHarness("edf");
+  const recording = new File([], "signal.edf");
+  const workspace = new File(["{}"], "sample_workspace.json");
+  state(h.env, "reviewerProfileId", "PREVIOUS");
+  state(h.env, "portableReviewFile", null);
+  Object.assign(h.env, {
+    readReviewWorkspace: async () => ({ reviewerId: "RESUMED" }),
+    recordingExtension: () => "edf",
+    SUPPORTED_RECORDING_EXTENSIONS: new Set(["edf"]),
+    choosePrimaryRecording: (files) => files[0],
+    planDirectoryImport,
+  });
+  await h.stage([workspace, recording], false, "edf");
+  assert.equal(h.collections[0].plan.recordings[0].primary, recording);
+  assert.deepEqual(h.collections[0].review, { reviewerId: "RESUMED", workspaceFile: workspace, annotationCsv: null });
+});
+
+test("selecting multiple loose recordings opens an auto-detected collection", async () => {
   const h = stageHarness();
   const files = [new File([new Uint8Array(256)], "a.edf"), new File([new Uint8Array(256)], "b.edf")];
   await h.stage(files, false);
@@ -285,7 +314,7 @@ test("drop routing holds its busy guard through asynchronous discovery and relea
     assert.deepEqual(routed, []);
     finish({ files, directory: true });
     await pending;
-    assert.deepEqual(routed, [[files, true, null, false]]);
+    assert.deepEqual(routed, [[files, true, null]]);
   }
 });
 
@@ -322,7 +351,7 @@ test("ordinary workspace drops still route a single recording or matched MAT/DAT
   }
 });
 
-test("workspace folder drops reject the entire selection before directory traversal or partial file reads", async () => {
+test("file-only drops reject directories before traversal or partial file reads", async () => {
   const h = stageHarness();
   state(h.env, "importBusy", false);
   h.env.collectDroppedRecordingFiles = collectDroppedRecordingFiles;
@@ -356,7 +385,8 @@ test("explicit dialog folder opt-in collects nested recordings lazily without re
   assert.deepEqual(h.env.stagedDirectoryPlan.supportingFiles, []);
   assert.equal(file.webkitRelativePath, "recordings/day1/signal.edf");
   assert.equal(h.env.uploadError, null);
-  assert.deepEqual(h.calls, [], "folder ingestion only creates the session list");
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.collections.map(({ plan }) => plan), [h.env.stagedDirectoryPlan]);
 });
 
 test("failed drop discovery clears stale selections and reports an error without importing partial files", async () => {
@@ -372,7 +402,7 @@ test("failed drop discovery clears stale selections and reports an error without
   assert.equal(h.env.importBusyRef.current, false);
 });
 
-test("confirming a directory opens its first recording without displaying a second chooser", async () => {
+test("opening a directory loads its first recording and saved rows directly", async () => {
   const saved = serializeMatlabAnnotations([{
     mat_path: "", data_dir: "root", dat_file: "a", event_label: "Seizure", event_time_original_sec: 10,
     onset_offset_sec: -1, onset_time_adjusted_sec: 9, offset_offset_sec: 3, offset_time_adjusted_sec: 13,
@@ -383,8 +413,7 @@ test("confirming a directory opens its first recording without displaying a seco
   const tabs = new Map([["stale-recording", { sessionId: "old" }]]);
   const previous = { sessions: tabs, statuses: { "stale-recording": { state: "loaded" } } };
   const env = {
-    // A later MAT picker can be cancelled while this EDF collection stays ready.
-    guidedImportReady: true, importChoice: "mat", stagedDirectoryPlan: plan,
+    stagedDirectoryPlan: plan,
     importBusyRef: { current: false }, queuedDirectoryOpenRef: { current: null },
     directoryCatalogIdRef: { current: "old" }, directorySessionTabsRef: { current: tabs },
     directoryCatalogWorkspacesRef: { current: new Map([["old", previous]]) },
@@ -418,7 +447,7 @@ test("collection submit cannot run without a staged plan or while another import
   const plan = planDirectoryImport([unreadableFile("root/a.edf")], "edf");
   for (const [stagedDirectoryPlan, busy] of [[null, false], [plan, true]]) {
     await handler("submitGuidedImport", {
-      guidedImportReady: true, stagedDirectoryPlan, importBusyRef: { current: busy },
+      stagedDirectoryPlan, importBusyRef: { current: busy },
       makeId: () => assert.fail("guarded submit must not allocate or replace a collection"),
     })();
   }
@@ -535,7 +564,6 @@ test("different catalogs retain independent mappings and statuses even for ident
   handler("updateDirectoryStatus", h.env)({ catalogId: "catalog", recordingId: h.plan.recordings[0].id }, { state: "loaded" });
   const oldWorkspace = h.env.directoryCatalogWorkspacesRef.current.get("catalog");
   const secondPlan = planDirectoryImport([unreadableFile("root/a.edf"), unreadableFile("root/c.edf")], "edf");
-  h.env.guidedImportReady = true;
   h.env.makeId = () => "second-catalog";
   state(h.env, "stagedDirectoryPlan", secondPlan);
   state(h.env, "directoryEventQuery", "");

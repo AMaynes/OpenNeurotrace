@@ -45,8 +45,8 @@ export function completeStagedMatDatSelection(staged: readonly File[], incoming:
 }
 
 /**
- * Classifies filenames for preview. An explicit MAT mode applies to both Files
- * and Folder. Automatic detection keeps its filename-based routing.
+ * Classifies filenames for import. An explicit format applies to files and
+ * folders. Unfiltered drops retain filename-based routing.
  */
 export function classifyRecordingSelection(files: readonly File[], fromDirectory = false, selectedFormat: DirectoryImportFormat | null = null): RecordingSelection {
   const directory = fromDirectory || files.some((file) => Boolean(file.webkitRelativePath));
@@ -72,6 +72,9 @@ export function classifyRecordingSelection(files: readonly File[], fromDirectory
     else if (OTHER_RECORDING_EXTENSIONS.has(extension)) otherRecordings += 1;
   }
   if (selectedFormat === "mat-dat" && (edf || otherRecordings || mat + dat > 1)) {
+    return { kind: "directory", plan: planDirectoryImport(files, selectedFormat, { rejectOtherFormats: true }) };
+  }
+  if (selectedFormat === "edf" && (edf > 1 || mat || dat || otherRecordings)) {
     return { kind: "directory", plan: planDirectoryImport(files, selectedFormat, { rejectOtherFormats: true }) };
   }
   // A MAT and its DAT describe one session, not two. Sidecars never increase

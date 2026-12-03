@@ -340,7 +340,7 @@ test("renders accessible session tabs and isolates each session workspace", asyn
   const importStart = page.indexOf("const importFiles");
   const importEnd = page.indexOf("const confirmDatImport", importStart);
   assert.match(page.slice(importStart, importEnd), /importBusyRef\.current/);
-  assert.match(page, /if \(!importBusyRef\.current\) void handleDroppedRecordingFiles\(event\.dataTransfer\)/);
+  assert.match(page, /if \(!importBusyRef\.current\) void handleDroppedRecordingFiles\(event\.dataTransfer, !pendingDat\)/);
 });
 
 test("accepts additive directory companions while retaining actionable damaged-recording errors", async () => {
@@ -383,14 +383,15 @@ test("accepts additive directory companions while retaining actionable damaged-r
   assert.match(modal, /chooseImportType\("mat-dat"\)/);
   assert.doesNotMatch(modal, /chooseImportType\("neurotrace"\)/);
   assert.doesNotMatch(modal, /import-requirements/);
-  assert.match(modal, /<DirectoryImportFilters plan=\{stagedDirectoryPlan\} busy=\{importBusy\} onLoad=\{submitGuidedImport\}/);
+  assert.match(modal, /What file type\?/);
+  assert.doesNotMatch(modal, /Open selected files|Load N sessions/);
   assert.match(page, /analyzeBidsCompanions\(mergedFiles/);
   assert.match(page, /<UploadedFilesPanel bundle=\{companionBundle\} compact/);
-  assert.match(page, /Dictionaries, words, equations, filters, labels, and channel groups are accepted/);
+  assert.match(page, /Drop files or a folder/);
   assert.match(modal, /uploadError\.files\.join/);
   assert.match(modal, /aria-label="Dismiss upload error"/);
   assert.match(page, /event\.target\.value\s*=\s*""/, "the same corrected or recopied file can be selected again");
-  assert.match(styles, /\.format-cards button:hover\s*\{/);
+  assert.match(styles, /\.format-cards button:not\(:disabled\):hover/);
   assert.match(styles, /\.upload-error\s*\{/);
 });
 

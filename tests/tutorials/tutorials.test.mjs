@@ -199,7 +199,7 @@ test("walkthroughs advance, go back, complete, and replay without performing wor
   assert.match(ui.markup(), /STEP 1 OF 4/);
   assert.equal(ui.button("Back").props.disabled, true);
   ui.click("Next →");
-  assert.match(ui.markup(), /Choose files or a folder/);
+  assert.match(ui.markup(), /Choose a recording format/);
   ui.click("Back");
   assert.match(ui.markup(), /STEP 1 OF 4/);
   for (let index = 0; index < 4; index++) ui.click("Next →");
@@ -251,7 +251,7 @@ test("every step offers assistance only for a real action, never just an explana
   }
 });
 
-test("directory walkthrough advances when confirmation opens the first recording", () => {
+test("directory walkthrough advances when the first recording opens", () => {
   const ui = harness({ topic: "directories", hasRecording: false });
   ui.click("Start walkthrough →");
   ui.emit("import-opened");
@@ -549,7 +549,7 @@ test("completed actions advance once; unrelated clicks, duplicate events, Back, 
   ui.emit("import-opened");
   assert.match(ui.markup(), /STEP 2 OF 4/);
   ui.emit("import-format-chosen");
-  assert.match(ui.markup(), /STEP 2 OF 4/);
+  assert.match(ui.markup(), /STEP 3 OF 4/);
   ui.emit("import-files-ready");
   assert.match(ui.markup(), /STEP 3 OF 4/);
   ui.click("Back");
@@ -582,14 +582,13 @@ test("a recording opened directly through a drop can advance past file selection
   ui.dispose();
 });
 
-test("load-recording guidance explains auto-detection and the single confirm action", () => {
+test("load-recording guidance covers format selection and automatic opening", () => {
   const lesson = catalog.tutorialLessons.find((candidate) => candidate.id === "load-recording");
-  assert.equal(lesson.steps[1].target, "import-files");
-  assert.match(lesson.steps[1].instruction, /Click Files to browse all files/);
+  assert.equal(lesson.steps[1].target, "import-formats");
   assert.match(lesson.steps[1].instruction, /both the MAT and DAT/);
-  assert.match(lesson.steps[1].instruction, /detects recording formats/);
-  assert.match(lesson.steps[1].tip, /Drop a folder inside the loader/);
-  assert.match(lesson.steps[2].instruction, /Open selected files or Load N sessions/);
+  assert.match(lesson.steps[1].tip, /Drop files or a folder/);
+  assert.match(lesson.steps[2].instruction, /Choose Files or Folder/);
+  assert.match(lesson.steps[2].instruction, /opens automatically/);
   assert.deepEqual(lesson.steps[2].completeOn, ["recording-opened"]);
   assert.equal(lesson.steps[3].completeOn, undefined);
 });
