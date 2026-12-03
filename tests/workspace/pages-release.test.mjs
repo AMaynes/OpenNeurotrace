@@ -16,6 +16,7 @@ test("GitHub Pages output is self-contained and uses relative runtime assets", a
   const html = await readFile(new URL("index.html", releaseRoot), "utf8");
 
   assert.match(html, /<title>OpenNeurotrace<\/title>/i);
+  assert.match(html, /<link rel="icon" href="\.\/favicon\.png" type="image\/png" sizes="64x64"/i);
   assert.match(
     html,
     /<link rel="canonical" href="https:\/\/amaynes\.github\.io\/OpenNeurotrace\/"/i,

@@ -1,6 +1,6 @@
 /*
 Purpose: Defines OpenNeurotrace document metadata, viewport policy, and root HTML shell.
-File Dependencies: src/app/globals.css.
+File Dependencies: assets/favicon.png, src/app/globals.css.
 */
 
 
@@ -21,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     applicationName: "OpenNeurotrace",
+    icons: { icon: { url: "/favicon.png", type: "image/png", sizes: "64x64" } },
     keywords: ["EEG", "SEEG", "EDF", "electrophysiology", "annotation", "seizure forecasting"],
     alternates: { canonical: "https://amaynes.github.io/OpenNeurotrace/" },
     other: { "neurotrace-release": "public-v3" },
