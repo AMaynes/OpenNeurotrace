@@ -299,7 +299,7 @@ test("failure to preserve relative paths rejects rather than flattening a direct
 });
 test("oversized fallback selections are rejected before any file reads", async () => {
   const file = fileAt("a.edf");
-  await assert.rejects(collectDroppedRecordingFiles({ files: Array(100_001).fill(file), items: [] }), /maximum 100,000/);
+  await assert.rejects(collectDroppedRecordingFiles({ files: Array(1_000_001).fill(file), items: [] }), /maximum 1,000,000/);
 });
 test("an endless reader cannot bypass the entry limit", async () => {
   const emptyFolder = folderEntry("empty", []);
@@ -307,7 +307,7 @@ test("an endless reader cannot bypass the entry limit", async () => {
     name: "study", isFile: false, isDirectory: true,
     createReader() { return { readEntries(success) { success(Array(1000).fill(emptyFolder)); } }; },
   };
-  await assert.rejects(collectDroppedRecordingFiles(dropEntries([root]), { allowDirectories: true }), /maximum 100,000/);
+  await assert.rejects(collectDroppedRecordingFiles(dropEntries([root]), { allowDirectories: true }), /maximum 1,000,000/);
 });
 
 

@@ -1,7 +1,8 @@
 /*
 Purpose: Checks directory sessions behavior with deterministic fixtures and controlled runtime boundaries.
 File Dependencies: src/features/directory/directory-event-client.ts,
-  src/features/directory/directory-event-index.ts, src/features/directory/directory-sessions.tsx.
+  src/features/directory/directory-event-index.ts, src/features/directory/directory-import.ts,
+  src/features/directory/directory-sessions.tsx.
 */
 
 
@@ -12,6 +13,7 @@ import test from "node:test";
 import ts from "typescript";
 import { COMMON_EVENT_KEYWORDS, createEventLabelMatcher, eventKeywords } from "../../src/features/directory/directory-event-index.ts";
 import { directoryEventCache, setDirectoryEventQuery, supportsDirectoryEventSearch } from "../../src/features/directory/directory-event-client.ts";
+import * as directoryImport from "../../src/features/directory/directory-import.ts";
 
 // Execute the actual component and effect lifecycle; scanning is tested separately
 // against a worker double. Rendering must never read recording bytes itself.
@@ -56,6 +58,11 @@ function harness(count, options = {}) {
       scanDirectoryEvents: async (plan, signal, notify, retry) => { scans.push({ plan, signal, notify, retry }); },
     };
     if (name === "./directory-import-filters") return { DirectoryImportFilters: () => null };
+    if (name === "./directory-import") return directoryImport;
+    if (name === "../recordings/mat-import") return {
+      checkStandaloneMatPlan: options.checkStandaloneMatPlan ?? (async (plan) => plan),
+      standaloneMatIssue: options.standaloneMatIssue ?? (() => null),
+    };
     if (name === "./directory-review-controls") return { DirectoryReviewControls: () => null };
     if (name.endsWith(".css")) return {};
     return require(name);
@@ -87,7 +94,7 @@ function harness(count, options = {}) {
       return tree;
     },
     renderPairFailures(props) {
-      cursor = 1; // DirectorySessions owns the first state slot in this harness.
+      cursor = 3; // Render the nested component outside the simulated parent hooks.
       return exports.DirectoryImportFailures(props);
     },
     unmount() { for (const hook of hooks) hook?.cleanup?.(); },
@@ -138,6 +145,33 @@ test("directory catalog renders at most 50 entries and paginates without reading
   assert.equal(ui.rows(ui.render())[0].props["data-recording-id"], "session-50");
   const largeDirectory = harness(10_000);
   assert.equal(largeDirectory.rows(largeDirectory.render()).length, 50);
+});
+
+test("moving to a later batch cancels the prior MAT check and marks invalid files", async () => {
+  const checks = [];
+  const issues = new Map();
+  const ui = harness(52, {
+    checkStandaloneMatPlan: (plan, signal) => new Promise((resolve) => checks.push({ plan, signal, resolve })),
+    standaloneMatIssue: (file) => issues.get(file),
+  });
+  const first = ui.render();
+  assert.equal(checks[0].plan.recordings.length, 50);
+  assert.equal(ui.button(first, "Checking… folder/session-0.mat").props.disabled, true);
+  ui.button(first, "Next sessions").props.onClick();
+  ui.render();
+  assert.equal(checks[0].signal.aborted, true);
+  assert.equal(checks[1].plan.recordings.length, 2);
+  const [metadata, valid] = checks[1].plan.recordings;
+  issues.set(metadata.primary, "Metadata only. No embedded waveform was found.");
+  issues.set(valid.primary, null);
+  checks[1].resolve({ ...checks[1].plan, recordings: [valid] });
+  await Promise.resolve();
+  const second = ui.render();
+  assert.equal(ui.button(second, "Skipped folder/session-50.mat").props.disabled, true);
+  assert.equal(ui.button(second, "Open folder/session-51.mat").props.disabled, false);
+  assert.deepEqual(ui.scans.map(({ plan }) => plan.recordings), [[valid]]);
+  ui.unmount();
+  assert.equal(checks[1].signal.aborted, true);
 });
 
 test("directory actions identify the exact recording and distinguish resume, retry, and confirmation", () => {

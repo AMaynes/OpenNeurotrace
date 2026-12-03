@@ -154,6 +154,17 @@ File Dependencies: None.
 }
 
 .directory-sessions-pagination span { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.directory-sessions-pagination form,
+.directory-sessions-pagination label { display: flex; align-items: center; gap: 6px; }
+.directory-sessions-pagination label { color: var(--muted); font-size: 11px; }
+.directory-sessions-pagination input {
+  width: 5.5em;
+  padding: 5px 4px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
 .directory-sessions-note { flex-shrink: 0; margin: 12px 0; color: var(--faint); font-size: 10px; line-height: 1.55; }
 .directory-review-resume { flex-shrink: 0; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .directory-review-resume > strong { color: var(--ink); font-size: 12px; }

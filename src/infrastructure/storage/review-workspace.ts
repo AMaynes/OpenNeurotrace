@@ -7,7 +7,7 @@ File Dependencies: src/features/directory/directory-import.ts,
 
 
 import type { CsvRecording } from "../../features/annotations/recording-labels-csv.ts";
-import type { DirectoryImportPlan } from "../../features/directory/directory-import.ts";
+import { directoryRecordingIndex, type DirectoryImportPlan } from "../../features/directory/directory-import.ts";
 import { MATLAB_ANNOTATION_COLUMNS, type MatlabAnnotationRow, type MatlabCsvFileHandle } from "../../features/annotations/matlab-annotations-csv.ts";
 import type { NeurotraceCustomToolAsset } from "./neurotrace-project.ts";
 
@@ -95,7 +95,7 @@ export function isReviewerCsv(file: File) {
 /** Reports whether the operation can open review recording. */
 export function canOpenReviewRecording(review: ReviewWorkspace | undefined, plan: DirectoryImportPlan, recordingId: string) {
   if (!review?.blind) return true;
-  const index = (plan.unfilteredRecordings ?? plan.recordings).findIndex(({ id }) => id === recordingId);
+  const index = directoryRecordingIndex(plan.unfilteredRecordings ?? plan.recordings, recordingId);
   return index >= 0 && index >= review.furthestIndex;
 }
 

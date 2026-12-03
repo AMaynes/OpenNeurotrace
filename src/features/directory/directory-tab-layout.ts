@@ -4,22 +4,30 @@ File Dependencies: src/features/directory/directory-import.ts.
 */
 
 
-import type { DirectoryImportPlan } from "./directory-import";
+import { directoryRecordingIndex, type DirectoryImportPlan, type DirectoryRecording } from "./directory-import.ts";
 
 type OwnedTab = { id: string; directoryId?: string; directoryRecordingId?: string };
 type Catalog = { id: string; plan: DirectoryImportPlan };
 
 /** Navigate the catalog's file order, not the order of the currently open tabs. */
-export function adjacentDirectoryRecording(catalog: Catalog, tab: OwnedTab | undefined, direction: -1 | 1) {
+export function adjacentDirectoryRecording(catalog: Catalog, tab: OwnedTab | undefined, direction: -1 | 1,
+  canOpen: (recording: DirectoryRecording) => boolean = () => true) {
   if (!tab || tab.directoryId !== catalog.id || !tab.directoryRecordingId) return undefined;
-  const index = catalog.plan.recordings.findIndex((recording) => recording.id === tab.directoryRecordingId);
-  if (index >= 0) return catalog.plan.recordings[index + direction];
-  const all = catalog.plan.unfilteredRecordings;
-  const sourceIndex = all?.findIndex((recording) => recording.id === tab.directoryRecordingId) ?? -1;
-  if (!all || sourceIndex < 0) return undefined;
-  const included = new Set(catalog.plan.recordings.map((recording) => recording.id));
-  const candidates = direction === 1 ? all.slice(sourceIndex + 1) : all.slice(0, sourceIndex).reverse();
-  return candidates.find((recording) => included.has(recording.id));
+  const { recordings, unfilteredRecordings } = catalog.plan;
+  const index = directoryRecordingIndex(recordings, tab.directoryRecordingId);
+  if (index >= 0) {
+    for (let i = index + direction; i >= 0 && i < recordings.length; i += direction) {
+      if (canOpen(recordings[i])) return recordings[i];
+    }
+    return undefined;
+  }
+  if (!unfilteredRecordings) return undefined;
+  const sourceIndex = directoryRecordingIndex(unfilteredRecordings, tab.directoryRecordingId);
+  if (sourceIndex < 0) return undefined;
+  for (let i = sourceIndex + direction; i >= 0 && i < unfilteredRecordings.length; i += direction) {
+    const recording = unfilteredRecordings[i];
+    if (directoryRecordingIndex(recordings, recording.id) >= 0 && canOpen(recording)) return recording;
+  }
 }
 
 export type DirectoryTabHeader = {

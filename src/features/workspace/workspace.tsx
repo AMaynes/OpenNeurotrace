@@ -85,8 +85,8 @@ import {
 } from "../../infrastructure/recordings/eeg-core";
 import { processDisplaySignalsOffThread } from "../waveform/display-processing-worker-client";
 import { describeRawDatLayout, parseRawDatChannelNames } from "../recordings/raw-dat-mapping";
-import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport } from "../recordings/mat-import";
-import { DirectoryImportError, planDirectoryImport, directoryRecordingFiles, type DirectoryImportFormat, type DirectoryImportPlan, type DirectoryRecording } from "../directory/directory-import";
+import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport, standaloneMatIssue } from "../recordings/mat-import";
+import { DirectoryImportError, directoryBatchPlan, planDirectoryImport, directoryRecordingFiles, type DirectoryImportFormat, type DirectoryImportPlan, type DirectoryRecording } from "../directory/directory-import";
 import { DirectoryImportFailures, DirectorySessions, type DirectorySessionStatus } from "../directory/directory-sessions";
 import { directoryReviewCache, indexReviewRows, isReviewCsv, loadDirectoryReviewCsvs, reviewRowMatches } from "../directory/directory-review-resume";
 import { adjacentDirectoryRecording, directoryTabHeaders } from "../directory/directory-tab-layout";
@@ -5914,7 +5914,7 @@ export default function Home() {
     const catalog = directoryCatalogs.find((entry) => entry.id === catalogId);
     const activeTab = sessionTabs.find((tab) => tab.id === activeSessionId);
     if (catalog?.review?.blind && direction === -1) return;
-    const next = catalog && adjacentDirectoryRecording(catalog, activeTab, direction);
+    const next = catalog && adjacentDirectoryRecording(catalog, activeTab, direction, ({ primary }) => !standaloneMatIssue(primary));
     if (!catalog || !next) return;
     openDirectoryRecording(next, { catalog, replaceSessionId: activeSessionId });
   };
@@ -5951,6 +5951,7 @@ export default function Home() {
       if (next) { jumpToDirectoryEvent(next); return; }
       const { target, incomplete } = await findNextDirectoryEvent(catalog.plan, tab.directoryRecordingId, query,
         controller.signal, (recording) => {
+          if (catalog.plan.format === "mat" && standaloneMatIssue(recording.primary)) return [];
           const entry = workspace.sessions.get(recording.id);
           const saved = entry && sessionSnapshotsRef.current.get(entry.sessionId);
           if (saved?.hasRecording && saved.recordingLabelsImported) {
@@ -6095,14 +6096,16 @@ export default function Home() {
         folderIndexAbortRef.current?.abort();
         const controller = new AbortController();
         folderIndexAbortRef.current = controller;
-        const plan = selection.plan.format === "mat"
-          ? await checkStandaloneMatPlan(selection.plan, controller.signal)
-          : selection.plan;
+        const batch = directoryBatchPlan(selection.plan, 0);
+        const checked = batch.format === "mat" ? await checkStandaloneMatPlan(batch, controller.signal) : batch;
         if (controller.signal.aborted) return;
+        // Keep the filename catalog so later batches remain available, even if
+        // the initial batch had no standalone waveforms to open.
+        const plan = batch === selection.plan ? checked : selection.plan;
         setStagedDirectoryPlan(plan);
         if (!plan.recordings.length) return;
-        void scanDirectoryEvents(plan, controller.signal, () => {}, false, true).catch(() => {});
-        await submitGuidedImport(plan, review);
+        await submitGuidedImport(plan, review, checked.recordings[0] ?? null);
+        void scanDirectoryEvents(checked, controller.signal, () => {}).catch(() => {});
       } else if (selectedFormat === "mat-dat" && selection.files.some((file) => /\.(mat|dat)$/i.test(file.name))) {
         setPendingDat(null);
         setStagedImportFiles(selection.files);
@@ -6206,15 +6209,20 @@ export default function Home() {
   });
 
   /** Opens the reviewer folder. */
-  const openReviewerFolder = (plan: DirectoryImportPlan, review: ReviewWorkspace, continuing: boolean) => {
-    const recording = continuing && review.position ? plan.recordings.find(({ id }) => id === review.position) : plan.recordings[0];
-    if (!recording || !canOpenReviewRecording(review, plan, recording.id)) {
+  const openReviewerFolder = (plan: DirectoryImportPlan, review: ReviewWorkspace, continuing: boolean, first: DirectoryRecording | null) => {
+    const recording = continuing && review.position ? plan.recordings.find(({ id }) => id === review.position) : first;
+    if ((!recording && continuing) || (recording && !canOpenReviewRecording(review, plan, recording.id))) {
       setUploadError({ title: "Saved recording is outside this selection", message: "Remove the folder filter to continue this review.", files: [] });
       return;
     }
     const alreadyOpen = directoryCatalogs.find((catalog) => catalog.review?.instanceId === review.instanceId);
     if (alreadyOpen) {
-      openDirectoryRecording(recording, { catalog: alreadyOpen, continuing });
+      if (recording) openDirectoryRecording(recording, { catalog: alreadyOpen, continuing });
+      else {
+        setDirectoryCatalog(alreadyOpen);
+        setDirectoryStatuses(directoryCatalogWorkspacesRef.current.get(alreadyOpen.id)?.statuses ?? {});
+        setShowDirectorySessions(true);
+      }
       setShowImport(false);
       return;
     }
@@ -6232,7 +6240,12 @@ export default function Home() {
     setStagedDirectoryPlan(null);
     setShowImport(false);
     setUploadError(null);
-    openDirectoryRecording(recording, { catalog, continuing });
+    if (recording) openDirectoryRecording(recording, { catalog, continuing });
+    else {
+      setDirectoryCatalog(catalog);
+      setDirectoryStatuses(workspace.statuses);
+      setShowDirectorySessions(true);
+    }
     if (otherReviewerIds.size) {
       for (const tab of sessionTabs) {
         if (tab.directoryId && otherReviewerIds.has(tab.directoryId)) sessionSnapshotsRef.current.delete(tab.id);
@@ -6265,7 +6278,8 @@ export default function Home() {
 
   /** Opens a collection with the review inputs parsed from the same file selection. */
   const submitGuidedImport = async (plan = stagedDirectoryPlan,
-    review = { reviewerId: reviewerProfileId, workspaceFile: portableReviewFile, annotationCsv: pendingAnnotationCsv }) => {
+    review = { reviewerId: reviewerProfileId, workspaceFile: portableReviewFile, annotationCsv: pendingAnnotationCsv },
+    first: DirectoryRecording | null = plan?.recordings[0] ?? null) => {
     if (!plan?.recordings.length || importBusyRef.current || queuedDirectoryOpenRef.current) return;
     if (plan.format !== "neurotrace" && (review.reviewerId.trim() || review.workspaceFile || review.annotationCsv)) {
       const reviewerId = normalizeReviewerId(review.reviewerId);
@@ -6293,7 +6307,7 @@ export default function Home() {
           const restored = await reviewWorkspaceFromCsv(review.annotationCsv.data, plan, reviewerId, pass);
           importBusyRef.current = false;
           setImportBusy(false);
-          openReviewerFolder(plan, restored, false);
+          openReviewerFolder(plan, restored, false, first);
           return;
         }
         const candidates = [...local];
@@ -6313,8 +6327,8 @@ export default function Home() {
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? selected;
         importBusyRef.current = false;
         setImportBusy(false);
-        if (previous?.position) openReviewerFolder(plan, previous, true);
-        else openReviewerFolder(plan, newReviewWorkspace(folderKey, reviewerId, nextId, startBlindReview), false);
+        if (previous?.position) openReviewerFolder(plan, previous, true, first);
+        else openReviewerFolder(plan, newReviewWorkspace(folderKey, reviewerId, nextId, startBlindReview), false, first);
       } catch (error) {
         setUploadError({ title: "Review workspace could not be opened", message: error instanceof Error ? error.message : "Could not read this workspace.", files: [] });
       } finally {
@@ -6347,7 +6361,8 @@ export default function Home() {
     setQueueSearch("");
     setStagedDirectoryPlan(null);
     setShowImport(false);
-    openDirectoryRecording(plan.recordings[0], { catalog });
+    if (first) openDirectoryRecording(first, { catalog });
+    else setShowDirectorySessions(true);
   };
 
   /** Opens a DAT recording after the user confirms its channel and timing mapping. */
@@ -7169,8 +7184,8 @@ export default function Home() {
             {directoryHeaders.map((group) => {
               const catalog = directoryCatalogs.find((entry) => entry.id === group.catalogId);
               const activeTab = sessionTabs.find((tab) => tab.id === activeSessionId);
-              const previous = catalog && adjacentDirectoryRecording(catalog, activeTab, -1);
-              const next = catalog && adjacentDirectoryRecording(catalog, activeTab, 1);
+              const previous = catalog && adjacentDirectoryRecording(catalog, activeTab, -1, ({ primary }) => !standaloneMatIssue(primary));
+              const next = catalog && adjacentDirectoryRecording(catalog, activeTab, 1, ({ primary }) => !standaloneMatIssue(primary));
               const navigationBusy = importBusy || Boolean(queuedDirectoryOpen) || Boolean(pendingDat) || !hasRecording;
               return <div
                 key={group.key}
@@ -8039,6 +8054,7 @@ export default function Home() {
       {showDirectorySessions && directoryCatalog && <DirectorySessions
         key={directoryCatalog.id}
         plan={directoryCatalog.plan}
+        activeRecordingId={sessionTabs.find((tab) => tab.id === activeSessionId && tab.directoryId === directoryCatalog.id)?.directoryRecordingId}
         busy={importBusy || Boolean(queuedDirectoryOpen)}
         statuses={directoryStatuses}
         onOpen={openDirectoryRecording}

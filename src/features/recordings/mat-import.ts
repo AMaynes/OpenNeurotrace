@@ -49,27 +49,38 @@ async function hasStandaloneMatSignal(file: File) {
   return true;
 }
 
+// A File is a snapshot of the source. Reopening a batch can reuse its checks.
+const standaloneMatChecks = new WeakMap<File, string | null>();
+
+/** Returns the reason a checked file was skipped, if any. */
+export function standaloneMatIssue(file: File): string | null | undefined {
+  return standaloneMatChecks.get(file);
+}
+
 /** Retains standalone recordings in their original order and explains every skipped MAT file. */
 export async function checkStandaloneMatPlan(plan: DirectoryImportPlan, signal: AbortSignal): Promise<DirectoryImportPlan> {
   const recordings: DirectoryImportPlan["recordings"] = [];
   const matFailures: NonNullable<DirectoryImportPlan["matFailures"]> = [];
   for (const recording of plan.recordings) {
     signal.throwIfAborted();
-    let reason = "Metadata only. No embedded waveform was found.";
-    try {
-      if (await hasStandaloneMatSignal(recording.primary)) {
-        recordings.push(recording);
-        continue;
+    let reason = standaloneMatIssue(recording.primary);
+    if (reason === undefined) {
+      reason = "Metadata only. No embedded waveform was found.";
+      try {
+        if (await hasStandaloneMatSignal(recording.primary)) reason = null;
+      } catch (error) {
+        if (!(error && typeof error === "object" && "code" in error && error.code === "NO_SIGNAL_MATRIX")) {
+          reason = error instanceof Error ? error.message : "Could not read this MAT file.";
+        }
       }
-    } catch (error) {
-      if (!(error && typeof error === "object" && "code" in error && error.code === "NO_SIGNAL_MATRIX")) {
-        reason = error instanceof Error ? error.message : "Could not read this MAT file.";
-      }
+      signal.throwIfAborted();
+      standaloneMatChecks.set(recording.primary, reason);
     }
-    matFailures.push({ filePath: recording.relativePath, reason });
+    if (reason === null) recordings.push(recording);
+    else matFailures.push({ filePath: recording.relativePath, reason });
   }
   signal.throwIfAborted();
-  return matFailures.length ? { ...plan, recordings, matFailures } : plan;
+  return matFailures.length || plan.matFailures ? { ...plan, recordings, matFailures } : plan;
 }
 
 /** Reuse staged companions only for the same recording, never an unrelated new selection. */

@@ -100,7 +100,9 @@ interface DroppedEntry {
   createReader?: () => { readEntries(success: (entries: DroppedEntry[]) => void, error?: (error: DOMException) => void): void };
 }
 
-const MAX_DROPPED_ENTRIES = 100_000;
+const MAX_DROPPED_ENTRIES = 1_000_000;
+const DROP_READ_CONCURRENCY = 16;
+const DROP_LIMIT_MESSAGE = "The dropped selection contains too many entries (maximum 1,000,000).";
 const MAX_PATH_SEGMENTS = 200;
 const KNOWN_FILE_EXTENSIONS = new Set([
   "edf", "mat", "dat", "neurotrace", ...OTHER_RECORDING_EXTENSIONS,
@@ -138,7 +140,7 @@ export async function collectDroppedRecordingFiles(
   const fallbackFiles = [...dataTransfer.files];
   const fileItems = [...dataTransfer.items].filter((item) => item.kind === "file");
   if (fallbackFiles.length > MAX_DROPPED_ENTRIES || fileItems.length > MAX_DROPPED_ENTRIES) {
-    throw dropFailure("The dropped selection contains too many entries (maximum 100,000).");
+    throw dropFailure(DROP_LIMIT_MESSAGE);
   }
   // Keep every access to DataTransfer / DataTransferItem before the first await.
   const roots = fileItems.map((item, index) => {
@@ -165,9 +167,9 @@ export async function collectDroppedRecordingFiles(
   let directory = roots.some(({ entry }) => Boolean(entry?.isDirectory));
   let entryCount = 0;
   /** Traverses dropped entries while enforcing safe relative paths and nesting limits. */
-  const visit = async (entry: DroppedEntry, ancestors: string[]): Promise<void> => {
+  const visit = async (entry: DroppedEntry, ancestors: string[], destination: File[]): Promise<void> => {
     entryCount += 1;
-    if (entryCount > MAX_DROPPED_ENTRIES) throw dropFailure("The dropped selection contains too many entries (maximum 100,000).");
+    if (entryCount > MAX_DROPPED_ENTRIES) throw dropFailure(DROP_LIMIT_MESSAGE);
     if (!entry.name || /[/\\]/.test(entry.name) || entry.name === "." || entry.name === ".." || /^[a-z]:/i.test(entry.name)) {
       throw dropFailure("The dropped directory contains an invalid relative path.");
     }
@@ -191,7 +193,7 @@ export async function collectDroppedRecordingFiles(
           throw dropFailure("The browser could not preserve the dropped directory's file paths.");
         }
       }
-      files.push(file);
+      destination.push(file);
       return;
     }
     if (entry.isDirectory && !entry.isFile && entry.createReader) {
@@ -209,17 +211,31 @@ export async function collectDroppedRecordingFiles(
           throw dropFailure("A dropped directory could not be fully read.");
         }
         if (!batch.length) return;
-        for (const child of batch) await visit(child, segments);
+        // Request local file handles in small groups. Keep subdirectory
+        // traversal sequential so depth cannot multiply concurrent reads.
+        for (let index = 0; index < batch.length;) {
+          if (!batch[index].isFile || batch[index].isDirectory) {
+            await visit(batch[index++], segments, destination);
+            continue;
+          }
+          const pending: Promise<File[]>[] = [];
+          while (index < batch.length && pending.length < DROP_READ_CONCURRENCY
+            && batch[index].isFile && !batch[index].isDirectory) {
+            const result: File[] = [];
+            pending.push(visit(batch[index++], segments, result).then(() => result));
+          }
+          for (const result of await Promise.all(pending)) destination.push(...result);
+        }
       }
     }
     throw dropFailure("The browser returned an unsupported dropped item.");
   };
 
   for (const root of roots) {
-    if (root.entry) await visit(root.entry, []);
+    if (root.entry) await visit(root.entry, [], files);
     else if (root.file) {
       entryCount += 1;
-      if (entryCount > MAX_DROPPED_ENTRIES) throw dropFailure("The dropped selection contains too many entries (maximum 100,000).");
+      if (entryCount > MAX_DROPPED_ENTRIES) throw dropFailure(DROP_LIMIT_MESSAGE);
       assertFallbackFile(root.file);
       files.push(root.file);
     } else throw dropFailure("One of the dropped items could not be read.");

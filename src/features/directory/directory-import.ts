@@ -30,6 +30,33 @@ export interface DirectoryImportPlan {
   supportingFiles: File[];
 }
 
+export const DIRECTORY_BATCH_SIZE = 50;
+
+/** Keep a batch in the same folder namespace for companion matching and event caching. */
+export function directoryBatchPlan(plan: DirectoryImportPlan, batch: number): DirectoryImportPlan {
+  const start = batch * DIRECTORY_BATCH_SIZE;
+  if (start === 0 && plan.recordings.length <= DIRECTORY_BATCH_SIZE) return plan;
+  return {
+    ...plan,
+    recordings: plan.recordings.slice(start, start + DIRECTORY_BATCH_SIZE),
+    unfilteredRecordings: plan.unfilteredRecordings ?? plan.recordings,
+  };
+}
+
+const recordingIndices = new WeakMap<readonly DirectoryRecording[], Map<string, number>>();
+
+/** Resolve repeated navigation and review lookups without walking the catalog. */
+export function directoryRecordingIndex(recordings: readonly DirectoryRecording[], id: string): number {
+  let index = recordingIndices.get(recordings);
+  if (!index) {
+    const positions = new Map<string, number>();
+    recordings.forEach((recording, position) => positions.set(recording.id, position));
+    index = positions;
+    recordingIndices.set(recordings, index);
+  }
+  return index.get(id) ?? -1;
+}
+
 export type DirectoryImportErrorCode =
   | "EMPTY_DIRECTORY"
   | "INVALID_PATH"
@@ -229,6 +256,34 @@ function nameParts(path: string): { name: string; stem: string; extension: strin
   return { name, stem, extension, suffix, prefix, entities };
 }
 
+type FolderRecordingNames = { stems: Map<string, string>; modalityBaseOwners: Map<string, string[]> };
+const namesByFolder = new WeakMap<readonly DirectoryRecording[], Map<string, FolderRecordingNames>>();
+const emptyRecordingNames: FolderRecordingNames = { stems: new Map(), modalityBaseOwners: new Map() };
+
+/** Index name ownership once for the entire folder, including batches that are not yet open. */
+function folderRecordingNames(recordings: readonly DirectoryRecording[], folder: string): FolderRecordingNames {
+  let folders = namesByFolder.get(recordings);
+  if (!folders) {
+    folders = new Map();
+    for (const entry of recordings) {
+      const path = directoryOf(entry.relativePath);
+      let names = folders.get(path);
+      if (!names) {
+        names = { stems: new Map(), modalityBaseOwners: new Map() };
+        folders.set(path, names);
+      }
+      const stem = nameParts(entry.relativePath).stem;
+      names.stems.set(stem, entry.id);
+      const base = stem.replace(/_(?:eeg|ieeg)$/, "");
+      const owners = names.modalityBaseOwners.get(base) ?? [];
+      owners.push(entry.id);
+      names.modalityBaseOwners.set(base, owners);
+    }
+    namesByFolder.set(recordings, folders);
+  }
+  return folders.get(folder) ?? emptyRecordingNames;
+}
+
 /**
  * Construct only the selected session's inputs on demand. Ancestor metadata
  * can be inherited; sibling/descendant companions can never be inherited.
@@ -242,19 +297,10 @@ export function directoryRecordingFiles(plan: DirectoryImportPlan, recording: Di
   // A project defines its own recording, companions, and review state. Nearby
   // files must never alter that saved content or supply a guessed recording.
   if (plan.format === "neurotrace") return [recording.primary];
+  if (!plan.supportingFiles.length) return [...recording.files];
   const recordingFolder = directoryOf(recording.relativePath);
   const recordingName = nameParts(recording.relativePath);
-  const sameFolderStems = new Map<string, string>();
-  const modalityBaseOwners = new Map<string, string[]>();
-  for (const entry of plan.unfilteredRecordings ?? plan.recordings) {
-    if (directoryOf(entry.relativePath) !== recordingFolder) continue;
-    const stem = nameParts(entry.relativePath).stem;
-    sameFolderStems.set(stem, entry.id);
-    const base = stem.replace(/_(?:eeg|ieeg)$/, "");
-    const owners = modalityBaseOwners.get(base) ?? [];
-    owners.push(entry.id);
-    modalityBaseOwners.set(base, owners);
-  }
+  const { stems: sameFolderStems, modalityBaseOwners } = folderRecordingNames(plan.unfilteredRecordings ?? plan.recordings, recordingFolder);
   const companions = plan.supportingFiles.filter((file) => {
     const companionPath = file.webkitRelativePath || file.name;
     const companionFolder = directoryOf(companionPath);

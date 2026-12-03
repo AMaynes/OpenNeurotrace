@@ -39,6 +39,8 @@ The first installation needs internet access. The viewer serves on `127.0.0.1` a
 
 Choose **Load a recording** and pick **EDF / EDF+**, **MAT + DAT**, or **MAT**. Use **Files** or **Folder**, or drop files or a folder onto the loader. The first recording opens automatically. Use **Info** for file and performance details, **Viewing Tools** for display controls, and **Labels** for review. **Save** writes portable review files.
 
+For folders, click the folder name above the session tabs to browse batches of 50. Use **Previous**, **Next**, or enter a batch number to jump farther. Waveforms load as you open recordings.
+
 ## Documentation
 
 - **Project reference** covers setup, viewer workflows, recording and export formats, signal processing, architecture, and validation. It includes screenshots, numerical assumptions, and differences from MATLAB. [Project reference](docs/PROJECT_DOC.md) · [Feature index](docs/PROJECT_DOC.md#feature-index)

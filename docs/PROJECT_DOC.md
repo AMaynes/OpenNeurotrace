@@ -196,11 +196,11 @@ Header extrema define the scale and offset; voltage-unit conversion is separate.
 
 - **Recording selection:** Click **Load a recording**, choose **EDF / EDF+**, **MAT + DAT**, or **MAT**, then choose **Files** or **Folder**. The first matching recording opens automatically. MAT accepts standalone waveforms. MAT + DAT pairs files with the same basename in the same folder, ignoring case. Select both together or pick the companion next. Raw DAT layout may need manual entry.
 - **Drag and drop:** Drop files or a folder onto the workspace or loader. A format selected in the loader applies to native picks and drops. Without a format selected, drops use automatic format detection. Dropped companion files can supplement an active recording.
-- **Full-directory session loading:** Folder picks and drops include subfolders. The first matching recording opens in natural path order. Click the directory header above its tabs to browse sessions, see skipped files, or apply **Change folder filters**. The list retains local file references and a small event-label index. Select the folder again after a reload to restore access to its files.
+- **Folder session loading:** Folder picks and drops include subfolders. OpenNeurotrace catalogs the paths and prepares up to 50 sessions at a time in natural path order. The first eligible recording opens automatically. Click the folder header to browse, enter a batch number, see skipped files, or apply **Change folder filters**. Waveforms load when a recording opens. Select the folder again after a reload to restore access to its files.
   - **Next event:** Open **Labels → Window / Instance**. Enter comma-separated keywords in the Instance Queue search and use the right arrow to move to the next match. With **Continue events across sessions** enabled beside search, the queue can open a later recording and pin its earliest matching event. Whole-session labels have no event time.
   - **Filter by event label:** Use **Common keywords** in the loaded folder to add or remove presets such as Seizure / Sz / Seiz, Spikes / sharp waves, Artifact, and Stimulation. The presets share the Instance Queue’s keyword list. Matching is case-insensitive literal text: commas mean **any** keyword, and spaces remain a phrase (for example, `seizure, EEG onset`). This searches existing event-label text, not filenames, and does not classify signals or infer diagnoses. **Remove filters** restores the list. Applied folder filters also determine the eligible directory navigation list; queue queries remain a separate selection.
-  - **Background label checks:** While the list is open, a local worker checks EDF+ annotations, known Level-5 MAT `sessionInfo.sFile.events` metadata (including MAT + DAT companions), matching events TSVs, and saved project labels. DAT samples are never read for this search. Uncompressed MAT waveform payloads are skipped; compressed containers must be streamed through, so their first check can take longer. Closing the list or starting an import stops the scan; reopening reuses completed checks. Progress, incomplete checks, **Include unchecked / partially checked sessions**, and **Retry** prevent unreadable files from looking like confirmed non-matches. Unsupported MAT formats (including v7.3/HDF5 event metadata), malformed data, or safety-limit failures remain explicitly incomplete. Search does not verify recordings or alter review state; cached labels/query are memory-only and reset when a directory is selected again or the page reloads.
-  - **Format-filtered folders:** Mixed folders are allowed. Choosing **EDF / EDF+**, **MAT**, or **MAT + DAT** includes only that type; other recording types are ignored, not attached as metadata. No matching files produces an explicit message rather than opening another format. Automatic detection without a chosen folder format still rejects mixed collections instead of guessing. Duplicate case-insensitive paths remain errors. MAT + DAT pairs must have matching basenames in the same folder. Loading a folder keeps every complete pair and lists each skipped file with its expected companion in Directory sessions. A folder with zero complete pairs shows the report without a load action. Explicit loose-file selections still require complete pairs. Standalone **MAT** checks both Files and Folder selections for embedded signal matrices. It lists metadata-only MAT files by name, skips them, and keeps every detected standalone recording. Selections with no embedded signals show the report without a load action. JSON/TSV and other non-recording companions are allowed. When a recording opens, its contents are checked against the collection format. Unreadable or mismatched entries show a retryable error. Projects use their saved contents, not nearby companion files. Projects opened from a collection must include their recording; for a reference-only project, open its original recording first and then open the project through Files.
+  - **Background label checks:** Automatic checks are limited to the current batch. Applying an event-label folder filter explicitly searches the full catalog with a cancellable check. EDF+ labels are read when a recording opens, during next-event search, or when a folder filter needs them. MAT + DAT label checks read MAT companion metadata. DAT samples stay untouched. Uncompressed MAT waveform payloads are skipped. Compressed containers must be streamed through, so their first check can take longer. Completed checks are reused.
+  - **Format-filtered folders:** Mixed folders are allowed. Choosing **EDF / EDF+**, **MAT**, or **MAT + DAT** includes only that type; other recording types are ignored, not attached as metadata. No matching files produces an explicit message rather than opening another format. Automatic detection without a chosen folder format still rejects mixed collections instead of guessing. Duplicate case-insensitive paths remain errors. MAT + DAT pairs must have matching basenames in the same folder. Loading a folder keeps every complete pair and lists each skipped file with its expected companion in Directory sessions. A folder with zero complete pairs shows the report without a load action. Explicit loose-file selections still require complete pairs. Standalone **MAT** checks for embedded signal matrices in batches. The list marks metadata-only entries as skipped and gives the reason. If the first batch has no usable recordings, the list opens so you can continue to the next batch. JSON/TSV and other non-recording companions are allowed. When a recording opens, its contents are checked against the collection format. Unreadable or mismatched entries show a retryable error. Projects use their saved contents, not nearby companion files. Projects opened from a collection must include their recording; for a reference-only project, open its original recording first and then open the project through Files.
   - **Resume:** Use **Files** after choosing a format, or drop a saved CSV or JSON into the loader. Select or drop the original recordings to reopen the review. CSV restores annotations and recording references. JSON also restores settings, dictionaries, cursor, and window. Enter an optional folder reviewer ID or enable blind review in **Settings** before loading a new folder. The same folder and reviewer ID can resume browser autosaves.
   - **Session isolation:** A recording receives only matching companions in its own folder or ancestor folders, never a sibling session's files. Per-recording sidecars require compatible filenames; ambiguous non-BIDS sidecars are not automatically attached. Distinct directory paths keep separate tabs and path-scoped local recovery even when source bytes are identical. Single-file imports have separate file-metadata recovery keys; open a recording individually to access review state saved through that workflow. Renaming/moving a directory changes its path-scoped recovery key, so export important review state first.
 - **Custom definitions:** Dictionaries, word lists, equations, filtering methods, label definitions, and channel groupings can be dropped alongside recording files. They remain inert local data; OpenNeurotrace does not execute imported text or code.
@@ -829,7 +829,7 @@ export type Annotation = {
 </details>
 
 <details>
-<summary>src/features/directory (19 declarations)</summary>
+<summary>src/features/directory (20 declarations)</summary>
 
 ```mermaid
 classDiagram
@@ -854,7 +854,7 @@ classDiagram
   class T9["DirectoryImportError"]
   class T10["DirectoryFile"]
   <<interface>> T10
-  class T11["ReviewEvent"]
+  class T11["FolderRecordingNames"]
   <<type>> T11
   T0 ..> T1 : type reference
   T1 ..> T2 : type reference
@@ -867,21 +867,24 @@ classDiagram
 
 ```mermaid
 classDiagram
-  class T0["ReviewMetadata"]
+  class T0["ReviewEvent"]
   <<type>> T0
-  class T1["ResumeCache"]
+  class T1["ReviewMetadata"]
   <<type>> T1
-  class T2["DirectorySessionStatus"]
+  class T2["ResumeCache"]
   <<type>> T2
-  class T3["DirectorySessionsProps"]
+  class T3["DirectorySessionStatus"]
   <<type>> T3
-  class T4["OwnedTab"]
+  class T4["DirectorySessionsProps"]
   <<type>> T4
-  class T5["Catalog"]
+  class T5["OwnedTab"]
   <<type>> T5
-  class T6["DirectoryTabHeader"]
+  class T6["Catalog"]
   <<type>> T6
-  T3 ..> T2 : type reference
+  class T7["DirectoryTabHeader"]
+  <<type>> T7
+  T1 ..> T0 : type reference
+  T4 ..> T3 : type reference
 ```
 
 **DirectoryEventCache** (interface) — [source](../src/features/directory/directory-event-client.ts)
@@ -1005,6 +1008,12 @@ interface DirectoryFile {
 }
 ```
 
+**FolderRecordingNames** (type) — [source](../src/features/directory/directory-import.ts)
+
+```typescript
+type FolderRecordingNames = { stems: Map<string, string>; modalityBaseOwners: Map<string, string[]> };
+```
+
 **ReviewEvent** (type) — [source](../src/features/directory/directory-review-resume.ts)
 
 ```typescript
@@ -1039,6 +1048,7 @@ type DirectorySessionsProps = {
   plan: DirectoryImportPlan;
   busy: boolean;
   statuses: Record<string, DirectorySessionStatus>;
+  activeRecordingId?: string;
   onOpen(recording: DirectoryRecording): void;
   onFilter?(plan: DirectoryImportPlan): void;
   reviewMode?: boolean;

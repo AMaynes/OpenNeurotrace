@@ -18,10 +18,10 @@ import test from "node:test";
 import ts from "typescript";
 import { inspectMatRecording, RawDatSource } from "../../src/infrastructure/recordings/eeg-core.ts";
 import { mergeSelectedFiles, relativeFilePath } from "../../src/infrastructure/recordings/bids-companions.ts";
-import { DirectoryImportError, directoryRecordingFiles, planDirectoryImport } from "../../src/features/directory/directory-import.ts";
+import { DirectoryImportError, directoryBatchPlan, directoryRecordingFiles, planDirectoryImport } from "../../src/features/directory/directory-import.ts";
 import { classifyRecordingSelection, collectDroppedRecordingFiles, completeStagedMatDatSelection } from "../../src/features/recordings/import-selection.ts";
 import { adjacentDirectoryRecording } from "../../src/features/directory/directory-tab-layout.ts";
-import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport } from "../../src/features/recordings/mat-import.ts";
+import { checkStandaloneMatPlan, MatDatImportError, pendingFilesForSelection, resolveMatDatImport, standaloneMatIssue } from "../../src/features/recordings/mat-import.ts";
 import { legacyMatFile, standaloneMatFile } from "../fixtures/legacy-mat.mjs";
 
 const page = await readFile(new URL("../../src/features/workspace/workspace.tsx", import.meta.url), "utf8");
@@ -60,6 +60,7 @@ function handler(name, env, helpers = []) {
   return executable([...helpers, name].map(declaration).join("\n"), name, { reviewerProfileId: "", portableReviewFile: null, pendingAnnotationCsv: null, activeReviewIdentity: undefined,
     sessionTabs: [], directoryCatalogWorkspacesRef: { current: new Map() },
     setQueueSearch() {}, setFolderPreparing() {}, folderPreparingRef: { current: false }, folderIndexAbortRef: { current: null }, scanDirectoryEvents: async () => {},
+    directoryBatchPlan, standaloneMatIssue,
     window: { requestAnimationFrame: (callback) => callback(), setTimeout: (callback) => callback() },
     reviewViewArrival: null, directoryCatalogs: [], directoryReviewCache, isReviewCsv, loadDirectoryReviewCsvs, ...env });
 }
@@ -93,7 +94,7 @@ function stageHarness(format = null) {
     pendingImportFiles: [], pendingLegacyMatFile: null, checkStandaloneMatPlan: async (plan) => plan,
     directoryConfirmationRef: { current: { stale: true } },
     handleUploadedFiles: async (files) => { calls.push(files); },
-    submitGuidedImport: async (plan, review) => { collections.push({ plan, review }); } };
+    submitGuidedImport: async (plan, review, first) => { collections.push({ plan, review, first }); } };
   state(env, "importChoice", format);
   state(env, "stagedDirectoryPlan", { stale: true });
   state(env, "stagedImportFiles", []);
@@ -163,6 +164,30 @@ test("mixed-directory rejection clears stale staged plans", async () => {
   assert.ok(h.env.uploadError.files.includes("root/b.mat"));
   assert.equal(h.env.showImport, true);
   assert.deepEqual(h.calls, []);
+});
+
+test("folder startup checks only 50 MAT candidates and retains the later batches", async () => {
+  const h = stageHarness("mat");
+  h.env.pendingDat = null;
+  const checks = [], scans = [];
+  h.env.checkStandaloneMatPlan = async (plan) => {
+    checks.push(plan);
+    return { ...plan, recordings: [] };
+  };
+  h.env.scanDirectoryEvents = async (plan) => { scans.push(plan); };
+  const files = Array.from({ length: 250_000 }, (_, index) => ({
+    name: `recording${index}.mat`, webkitRelativePath: `study/recording${index}.mat`,
+  }));
+  await h.stage(files, true, "mat");
+  assert.equal(h.env.uploadError, null);
+  assert.equal(h.collections[0].plan.recordings.length, files.length);
+  assert.equal(h.collections[0].first, null);
+  assert.deepEqual(checks.map((plan) => plan.recordings.length), [50]);
+  assert.equal(checks[0].unfilteredRecordings, h.collections[0].plan.recordings);
+  assert.deepEqual(scans.map((plan) => plan.recordings.length), [0]);
+  const last = directoryBatchPlan(h.collections[0].plan, 4999);
+  assert.equal(last.recordings.length, 50);
+  assert.equal(last.recordings.at(-1).primary, files.at(-1));
 });
 
 test("automatic detection without an explicit folder format does not reuse stale manual choices", async () => {
