@@ -107,12 +107,12 @@ Tracked tool configuration lives in `config/`. Setup generates ignored root entr
 | [matlab-spectrogram-input.ts](../src/features/spectrogram/matlab-spectrogram-input.ts) | Raw-group selection and MATLAB sample timing, covering the full visible window. |
 | [matlab-spectrogram-worker-client.ts](../src/features/spectrogram/matlab-spectrogram-worker-client.ts) | Defines matlab spectrogram worker client for the NeuroTrace workspace. |
 | [matlab-spectrogram-worker.ts](../src/features/spectrogram/matlab-spectrogram-worker.ts) | Computes MATLAB-compatible Gabor wavelets in a terminable module worker. |
-| [matlab-spectrogram.ts](../src/features/spectrogram/matlab-spectrogram.ts) | Computes raw-channel Gabor power and baseline-normalized spectrograms with the supplied MATLAB equations. |
+| [matlab-spectrogram.ts](../src/features/spectrogram/matlab-spectrogram.ts) | Computes Gabor power and baseline-normalized spectrograms with the supplied MATLAB equations. |
 | [spectrogram-compute.ts](../src/features/spectrogram/spectrogram-compute.ts) | Buzcode-style multitaper math with recording-aligned, pan-invariant frames. |
 | [spectrogram-panel.tsx](../src/features/spectrogram/spectrogram-panel.tsx) | Displays the wavelet raster and handles selection, resizing, and spectrogram controls. |
 | [spectrogram-worker-client.ts](../src/features/spectrogram/spectrogram-worker-client.ts) | Cancellable browser client for off-main-thread spectrogram computation. |
 | [spectrogram-worker.ts](../src/features/spectrogram/spectrogram-worker.ts) | Short-lived module worker for the viewer's spectrogram signal math. |
-| [use-workspace-spectrogram.ts](../src/features/spectrogram/use-workspace-spectrogram.ts) | Plans and loads wavelet power from the current raw-source window. |
+| [use-workspace-spectrogram.ts](../src/features/spectrogram/use-workspace-spectrogram.ts) | Plans and loads wavelet power for the active display montage from native samples. |
 
 ## src/features/tutorials
 

@@ -6,7 +6,7 @@ File Dependencies: src/features/directory/directory-event-index.ts,
 */
 
 
-import { directoryRecordingFiles, type DirectoryImportFormat, type DirectoryImportPlan, type DirectoryRecording } from "./directory-import.ts";
+import { DIRECTORY_BATCH_SIZE, directoryRecordingFiles, directoryRecordingIndex, type DirectoryImportFormat, type DirectoryImportPlan, type DirectoryRecording } from "./directory-import.ts";
 import { createEventLabelMatcher } from "./event-keywords.ts";
 import type { DirectoryEventIndex, DirectoryEventRequest, DirectoryTimedEvent } from "./directory-event-index.ts";
 import { readStoredDirectoryIndex, storeDirectoryIndex } from "../../infrastructure/storage/directory-event-storage.ts";
@@ -143,8 +143,9 @@ export async function scanDirectoryEvents(
 export function filterDirectoryPlan(plan: DirectoryImportPlan, query: string): DirectoryImportPlan {
   const matches = createEventLabelMatcher(query);
   const { entries } = directoryEventCache(plan);
-  const recordings = plan.recordings.filter((entry) => matches(entries[entry.id]?.labels ?? []));
-  const filtered = { ...plan, recordings, eventKeywordFilter: query, unfilteredRecordings: plan.unfilteredRecordings ?? plan.recordings };
+  const recordings = (plan.catalogRecordings ?? plan.recordings).filter((entry) => matches(entries[entry.id]?.labels ?? []));
+  const filtered = { ...plan, recordings, catalogRecordings: undefined, eventKeywordFilter: query,
+    unfilteredRecordings: plan.unfilteredRecordings ?? plan.recordings };
   const cache = directoryEventCache(filtered);
   for (const { id } of recordings) {
     if (entries[id]) cache.entries[id] = entries[id];
@@ -163,66 +164,98 @@ export function nextTimedEvent<T extends DirectoryTimedEvent>(events: readonly T
   return first;
 }
 
-/** Read later recordings in folder order. Only the destination recording is opened. */
+/** Searches metadata across display batches and returns the first usable match in folder order. */
 export async function findNextDirectoryEvent(
   plan: DirectoryImportPlan,
   afterId: string,
   query: string,
   signal: AbortSignal,
   knownEvents: (recording: DirectoryRecording) => readonly DirectoryTimedEvent[] | undefined,
-  onProgress: (path: string) => void,
+  onProgress: (path: string, position: number, total: number) => void,
   excludedLabels: readonly string[] = [],
+  canOpen: (recording: DirectoryRecording) => boolean | Promise<boolean> = () => true,
 ): Promise<{ target?: { recording: DirectoryRecording; event: DirectoryTimedEvent }; incomplete: number }> {
-  const sourceRecordings = plan.unfilteredRecordings ?? plan.recordings;
-  const start = sourceRecordings.findIndex(({ id }) => id === afterId);
+  const included = plan.catalogRecordings ?? plan.recordings;
+  const sourceRecordings = plan.unfilteredRecordings ?? included;
+  const start = directoryRecordingIndex(sourceRecordings, afterId);
   if (start < 0) return { incomplete: 0 };
-  const included = new Set(plan.recordings.map(({ id }) => id));
   const { entries } = directoryEventCache(plan);
   const matches = createEventLabelMatcher(query);
-  let worker: Worker | undefined;
-  let rejectRead: ((reason: unknown) => void) | undefined;
+  // MAT event metadata can be checked ahead without opening a waveform. EDF
+  // annotation reads may be large, so keep at most one of those in flight.
+  const workerCount = plan.format === "mat" || plan.format === "mat-dat" ? 3 : 1;
+  const workers: Worker[] = [];
+  const reads = new Map<Worker, (reason: unknown) => void>();
   let incomplete = 0;
-  /** Cancels the pending operation. */
-  const abort = () => {
-    worker?.terminate();
-    rejectRead?.(signal.reason);
+  /** Cancels speculative reads immediately when a match is returned or search is canceled. */
+  const stop = () => {
+    const reason = signal.reason ?? new DOMException("Directory search finished.", "AbortError");
+    workers.forEach((worker) => worker.terminate());
+    workers.length = 0;
+    for (const reject of reads.values()) reject(reason);
+    reads.clear();
   };
-  signal.addEventListener("abort", abort, { once: true });
-  try {
-    for (let index = start + 1; index < sourceRecordings.length; index++) {
-      signal.throwIfAborted();
-      const recording = sourceRecordings[index];
-      if (!included.has(recording.id)) continue;
-      const known = knownEvents(recording);
-      if (known) {
-        const event = nextTimedEvent(known, query);
-        if (event) return { target: { recording, event }, incomplete };
-        continue;
-      }
-      const cached = entries[recording.id];
-      if (query.trim() && cached?.state === "ready" && !matches(cached.labels)) continue;
-      onProgress(recording.relativePath);
-      signal.throwIfAborted();
+  /** Reads the timed events for one candidate using its bounded worker slot. */
+  const read = async (recording: DirectoryRecording, slot: number) => {
+    try {
       const request = { ...eventRequest(plan, recording), eventQuery: query, excludedLabels,
         datBytes: plan.format === "mat-dat" ? recording.primary.size : undefined };
-      const reader = worker ??= new Worker(new URL("./directory-event-worker.ts", import.meta.url), { type: "module" });
+      const worker = workers[slot] ??= new Worker(new URL("./directory-event-worker.ts", import.meta.url), { type: "module" });
       const result = await new Promise<DirectoryEventIndex>((resolve, reject) => {
-        rejectRead = reject;
-        reader.onmessage = (message: MessageEvent<DirectoryEventResponse>) => {
+        reads.set(worker, reject);
+        worker.onmessage = (message: MessageEvent<DirectoryEventResponse>) => {
           if (message.data.id === recording.id) resolve(message.data.result);
         };
-        reader.onerror = (error) => { error.preventDefault(); reject(new Error("The background event reader stopped.")); };
-        reader.onmessageerror = () => reject(new Error("Could not read event search results."));
-        reader.postMessage({ id: recording.id, request });
-      });
-      rejectRead = undefined;
+        worker.onerror = (error) => { error.preventDefault(); reject(error); };
+        worker.onmessageerror = reject;
+        worker.postMessage({ id: recording.id, request });
+      }).finally(() => reads.delete(worker));
+      return { event: result.firstEvent, incomplete: result.state !== "ready" };
+    } catch {
+      return { event: undefined, incomplete: true };
+    }
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    let index = start + 1;
+    while (index < sourceRecordings.length) {
       signal.throwIfAborted();
-      if (result.state !== "ready") incomplete++;
-      if (result.firstEvent) return { target: { recording, event: result.firstEvent }, incomplete };
+      const pending: { recording: DirectoryRecording; position: number; match: ReturnType<typeof read> }[] = [];
+      const end = Math.min(sourceRecordings.length, index + 10 * DIRECTORY_BATCH_SIZE);
+      while (index < end && pending.length < workerCount) {
+        const recording = sourceRecordings[index++];
+        if (included !== sourceRecordings && directoryRecordingIndex(included, recording.id) < 0) continue;
+        const known = knownEvents(recording);
+        if (known) {
+          const event = nextTimedEvent(known, query);
+          if (event) {
+            pending.push({ recording, position: index, match: Promise.resolve({ event, incomplete: false }) });
+            break;
+          }
+          continue;
+        }
+        const cached = entries[recording.id];
+        if (query.trim() && cached?.state === "ready" && !matches(cached.labels)) continue;
+        pending.push({ recording, position: index, match: read(recording, pending.length) });
+      }
+      if (!pending.length && index < sourceRecordings.length) {
+        // Cached exclusions can traverse many entries without a worker yielding to the UI.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      for (const { recording, position, match } of pending) {
+        onProgress(recording.relativePath, position, sourceRecordings.length);
+        const result = await match;
+        signal.throwIfAborted();
+        if (result.incomplete) incomplete++;
+        if (!result.event) continue;
+        const usable = await canOpen(recording);
+        signal.throwIfAborted();
+        if (usable) return { target: { recording, event: result.event }, incomplete };
+      }
     }
     return { incomplete };
   } finally {
-    signal.removeEventListener("abort", abort);
-    worker?.terminate();
+    signal.removeEventListener("abort", stop);
+    stop();
   }
 }

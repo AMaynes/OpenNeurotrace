@@ -6,7 +6,7 @@ File Dependencies: src/features/spectrogram/matlab-spectrogram-input.ts,
 
 
 import { computeMatlabSpectrogram, computeMatlabSpectrogramPower, matlabPercentile, type MatlabSpectrogramResult } from "./matlab-spectrogram.ts";
-import type { MatlabSpectrogramInputPlan } from "./matlab-spectrogram-input.ts";
+import { spectrogramMontageSamples, type MatlabSpectrogramInputPlan } from "./matlab-spectrogram-input.ts";
 
 export const SPECTROGRAM_MAX_TILE_SAMPLES = 65_536;
 export const SPECTROGRAM_MAX_COLUMNS = 2_048;
@@ -15,7 +15,7 @@ const EPS = 2 ** -52;
 type Samples = Float32Array | Float64Array;
 export type SpectrogramSampleReader = (offset: number, count: number) => Promise<Samples[]>;
 
-/** Keep FFT scratch, raw-group input, and frequency matrices bounded at any zoom. */
+/** Keep FFT scratch, input, and frequency matrices bounded at any zoom. */
 export function spectrogramTileSize(channels: number) {
   const limit = Math.min(SPECTROGRAM_MAX_TILE_SAMPLES, Math.floor(SPECTROGRAM_TILE_INPUT_BYTES / (channels * 8)));
   if (!(channels > 0) || !Number.isInteger(channels) || limit < 4) throw new RangeError("Spectrogram channel group exceeds its tile budget.");
@@ -61,11 +61,17 @@ export async function computeFullWindowSpectrogram(
   const { sampleCount: total, sourceIndices, sampleRate, dataStart, baselineTime } = plan;
   if (!Number.isSafeInteger(total) || total < 3 || !Number.isFinite(sampleRate) || sampleRate <= 0
     || !Number.isFinite(dataStart) || !Number.isFinite(baselineTime)) throw new RangeError("Spectrogram requires at least three samples and valid timing.");
-  const tileSize = spectrogramTileSize(sourceIndices.length);
+  const channelCount = plan.montage?.traces.length ?? sourceIndices.length;
+  const tileSize = spectrogramTileSize(plan.montage ? sourceIndices.length + channelCount : channelCount);
+  /** Reads native samples then applies the same derivation for exact and tiled views. */
+  const readMontage: SpectrogramSampleReader = async (offset, count) => {
+    const data = await readSamples(offset, count);
+    validateSamples(data, sourceIndices.length, count);
+    return spectrogramMontageSamples(plan, data);
+  };
   if (total <= tileSize) {
-    const data = await readSamples(0, total);
-    validateSamples(data, sourceIndices.length, total);
-    const result = computeMatlabSpectrogram({ data, sampleRate, dataStart, baselineTime });
+    const data = await readMontage(0, total);
+    const result = computeMatlabSpectrogram({ data, sampleRate, dataStart, baselineTime }, true);
     onProgress(total, total);
     return result;
   }
@@ -89,14 +95,9 @@ export async function computeFullWindowSpectrogram(
   for (let from = 0; from < total; from += coreSize) {
     const take = Math.min(coreSize, total - from);
     // Fixed power-of-two FFT size even for the final partial tile.
-    const data = await readCircular(readSamples, from - halo, tileSize, total, sourceIndices.length);
+    const data = await readCircular(readMontage, from - halo, tileSize, total, channelCount);
     inputBytes += data.reduce((sum, values) => sum + values.byteLength, 0);
-    if (data.some((values) => values.some((value) => !Number.isFinite(value)))) {
-      warnings.add("Tiles containing missing samples are left blank; gaps are never filled with invented signal.");
-      onProgress(from + take, total);
-      continue;
-    }
-    const tile = computeMatlabSpectrogramPower({ data, sampleRate, dataStart: 0, baselineTime: 0 }, stride);
+    const tile = computeMatlabSpectrogramPower({ data, sampleRate, dataStart: 0, baselineTime: 0 }, stride, true);
     computeMs += tile.metrics.computeMs;
     tile.warnings.forEach((warning) => warnings.add(warning));
     if (!frequencies.length) {
@@ -108,14 +109,22 @@ export async function computeFullWindowSpectrogram(
     }
     const retained = Math.ceil(take / stride);
     const preCount = Math.ceil(Math.max(0, Math.min(take, baselineEnd - from)) / stride);
+    const frameCounts = new Float64Array(retained);
+    let validBaseline = 0;
+    for (let index = 0; index < retained; index++) {
+      if (!Number.isFinite(tile.power[halo / stride + index])) continue;
+      const column = Math.min(width - 1, Math.floor((from + index * stride) * width / total));
+      frameCounts[index] = ++counts[column];
+      if (index < preCount) validBaseline++;
+    }
     for (let bin = 0; bin < tile.height; bin++) {
       let mean = baselineMean[bin], m2 = baselineM2[bin], n = baselineFrameCount;
       for (let index = 0; index < retained; index++) {
+        const count = frameCounts[index];
+        if (!count) continue;
         const column = Math.min(width - 1, Math.floor((from + index * stride) * width / total));
         const value = tile.power[bin * tile.width + halo / stride + index];
         const log = 10 * Math.log10(value + EPS);
-        const withinTileColumn = index - Math.max(0, Math.ceil((Math.ceil(column * total / width) - from) / stride)) + 1;
-        const count = counts[column] + withinTileColumn;
         const position = bin * width + column;
         power[position] += (value - power[position]) / count;
         logSum[position] += (log - logSum[position]) / count;
@@ -128,8 +137,7 @@ export async function computeFullWindowSpectrogram(
       }
       baselineMean[bin] = mean; baselineM2[bin] = m2;
     }
-    for (let index = 0; index < retained; index++) counts[Math.min(width - 1, Math.floor((from + index * stride) * width / total))]++;
-    baselineFrameCount += preCount;
+    baselineFrameCount += validBaseline;
     onProgress(from + take, total);
   }
   if (!frequencies.length || baselineFrameCount < 2) throw new Error("Spectrogram has insufficient gap-free baseline samples in this window.");

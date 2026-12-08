@@ -19,6 +19,8 @@ export interface DirectoryRecording {
 export interface DirectoryImportPlan {
   format: DirectoryImportFormat;
   recordings: DirectoryRecording[];
+  /** All eligible recordings when this plan only displays one batch. */
+  catalogRecordings?: readonly DirectoryRecording[];
   /** Keep the original filename namespace when matching saved reviews. */
   unfilteredRecordings?: readonly DirectoryRecording[];
   eventKeywordFilter?: string;
@@ -39,6 +41,7 @@ export function directoryBatchPlan(plan: DirectoryImportPlan, batch: number): Di
   return {
     ...plan,
     recordings: plan.recordings.slice(start, start + DIRECTORY_BATCH_SIZE),
+    catalogRecordings: plan.catalogRecordings ?? plan.recordings,
     unfilteredRecordings: plan.unfilteredRecordings ?? plan.recordings,
   };
 }

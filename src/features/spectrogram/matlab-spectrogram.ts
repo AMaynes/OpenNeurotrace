@@ -1,5 +1,5 @@
 /*
-Purpose: Computes raw-channel Gabor power and baseline-normalized spectrograms with the supplied MATLAB equations.
+Purpose: Computes Gabor power and baseline-normalized spectrograms with the supplied MATLAB equations.
 File Dependencies: None.
 */
 
@@ -14,7 +14,7 @@ export const MATLAB_SPECTROGRAM_MAX_INPUT_BYTES = 128 * 1024 * 1024;
 const MATLAB_EPS = 2 ** -52;
 
 export interface MatlabSpectrogramRequest {
-  /** Already cropped, synchronized raw group channels; no filtering or resampling. */
+  /** Already cropped, synchronized native-rate traces. */
   data: readonly (Float32Array | Float64Array)[];
   sampleRate: number;
   /** Plot-axis time of the first supplied sample. */
@@ -261,8 +261,8 @@ export function matlabPercentile(values: Float64Array, percentile: number) {
   return sorted[lower] + fraction * (sorted[Math.min(lower + 1, sorted.length - 1)] - sorted[lower]);
 }
 
-/** Raw group power, shared by exact views and bounded full-window tiles. */
-export function computeMatlabSpectrogramPower(request: MatlabSpectrogramRequest, timeStride = 1) {
+/** Average trace power, shared by exact views and bounded full-window tiles. */
+export function computeMatlabSpectrogramPower(request: MatlabSpectrogramRequest, timeStride = 1, preserveGaps = false) {
   const started = performance.now();
   const { samples, inputBytes, frequencies } = validateMatlabSpectrogramRequest(request);
   const { sampleRate } = request;
@@ -271,6 +271,34 @@ export function computeMatlabSpectrogramPower(request: MatlabSpectrogramRequest,
   }
   const width = samples / timeStride;
   const power = new Float64Array(width * frequencies.length);
+  if (preserveGaps && request.data.some((channel) => channel.some((value) => !Number.isFinite(value)))) {
+    const valid = new Uint8Array(samples).fill(1);
+    for (const channel of request.data) {
+      for (let index = 0; index < samples; index++) if (!Number.isFinite(channel[index])) valid[index] = 0;
+    }
+    power.fill(NaN);
+    const warnings = new Set(["Wavelets leave missing samples blank and process each continuous section separately."]);
+    for (let start = 0; start < samples;) {
+      while (start < samples && !valid[start]) start++;
+      let end = start;
+      while (end < samples && valid[end]) end++;
+      const alignedStart = Math.ceil(start / timeStride) * timeStride;
+      const alignedEnd = Math.floor(end / timeStride) * timeStride;
+      if (alignedEnd - alignedStart >= 3) {
+        const segment = computeMatlabSpectrogramPower({
+          ...request, data: request.data.map((channel) => channel.subarray(alignedStart, alignedEnd)),
+        }, timeStride);
+        for (let bin = 0; bin < frequencies.length; bin++) {
+          power.set(segment.power.subarray(bin * segment.width, (bin + 1) * segment.width),
+            bin * width + alignedStart / timeStride);
+        }
+        segment.warnings.forEach((warning) => warnings.add(warning));
+      }
+      start = end;
+    }
+    return { power, frequencies, width, height: frequencies.length, warnings: [...warnings],
+      metrics: { computeMs: performance.now() - started, inputBytes, outputBytes: power.byteLength + frequencies.byteLength } };
+  }
   const plan = new ExactDftPlan(samples);
   const inversePlan = timeStride === 1 ? plan : new ExactDftPlan(width);
   const real = new Float64Array(width);
@@ -303,49 +331,67 @@ export function computeMatlabSpectrogramPower(request: MatlabSpectrogramRequest,
 }
 
 /** Computes the matlab spectrogram. */
-export function computeMatlabSpectrogram(request: MatlabSpectrogramRequest): MatlabSpectrogramResult {
+export function computeMatlabSpectrogram(request: MatlabSpectrogramRequest, preserveGaps = false): MatlabSpectrogramResult {
   const started = performance.now();
-  const { power, frequencies, width: samples, warnings, metrics: { inputBytes } } = computeMatlabSpectrogramPower(request);
+  const { power, frequencies, width: samples, warnings, metrics: { inputBytes } } = computeMatlabSpectrogramPower(request, 1, preserveGaps);
   const { sampleRate, dataStart, baselineTime } = request;
   const times = Float64Array.from({ length: samples }, (_, index) => index / sampleRate);
   const zScores = new Float64Array(power.length);
-  let baselineFrameCount = 0;
+  let baselineEnd = 0;
   // MATLAB subtracts sample indices before dividing. Snap only floating point
   // subtraction roundoff so a clicked sample never includes itself in baseline.
   const baselinePosition = (baselineTime - dataStart) * sampleRate;
   const nearest = Math.round(baselinePosition);
   const tolerance = 8 * Number.EPSILON * Math.max(1, Math.abs(baselineTime), Math.abs(dataStart)) * sampleRate;
   const clickRelative = (Math.abs(baselinePosition - nearest) <= tolerance ? nearest : baselinePosition) / sampleRate;
-  while (baselineFrameCount < samples && times[baselineFrameCount] < clickRelative) baselineFrameCount += 1;
-  const usedBaselineFallback = baselineFrameCount < 5;
-  if (usedBaselineFallback) baselineFrameCount = Math.round(samples / 2) - 1;
+  while (baselineEnd < samples && times[baselineEnd] < clickRelative) baselineEnd += 1;
+  /** Counts usable baseline samples before the given end index. */
+  const countBaseline = (end: number) => {
+    let count = 0;
+    for (let index = 0; index < end; index++) if (Number.isFinite(power[index])) count++;
+    return count;
+  };
+  const usedBaselineFallback = countBaseline(baselineEnd) < 5;
+  if (usedBaselineFallback) baselineEnd = Math.round(samples / 2) - 1;
+  let baselineFrameCount = countBaseline(baselineEnd);
+  const hasGaps = preserveGaps && power.subarray(0, samples).some(Number.isNaN);
+  while (baselineFrameCount < 2 && baselineEnd < samples && hasGaps) {
+    if (Number.isFinite(power[baselineEnd++])) baselineFrameCount++;
+  }
+  if (!baselineFrameCount) throw new Error("Spectrogram has no usable baseline samples in this window.");
   const baselineMean = new Float64Array(frequencies.length);
   const baselineStd = new Float64Array(frequencies.length);
   for (let bin = 0; bin < frequencies.length; bin += 1) {
     const offset = bin * samples;
-    let baselineOrigin = 0;
+    let baselineOrigin: number | undefined;
     let centeredSum = 0;
     for (let index = 0; index < samples; index += 1) {
       const position = offset + index;
       zScores[position] = 10 * Math.log10(power[position] + MATLAB_EPS);
-      if (index === 0) baselineOrigin = zScores[position];
-      if (index < baselineFrameCount) centeredSum += zScores[position] - baselineOrigin;
+      if (index < baselineEnd && Number.isFinite(zScores[position])) {
+        baselineOrigin ??= zScores[position];
+        centeredSum += zScores[position] - baselineOrigin;
+      }
     }
     // Center before summing: an exactly constant log-power baseline must not
     // acquire a false variance from accumulating the large negative dB floor.
-    const mean = baselineOrigin + centeredSum / baselineFrameCount;
+    const mean = baselineOrigin! + centeredSum / baselineFrameCount;
     let squares = 0;
-    for (let index = 0; index < baselineFrameCount; index += 1) squares += (zScores[offset + index] - mean) ** 2;
+    for (let index = 0; index < baselineEnd; index += 1) {
+      const log = zScores[offset + index];
+      if (Number.isFinite(log)) squares += (log - mean) ** 2;
+    }
     const deviation = Math.max(MATLAB_EPS, Math.sqrt(squares / Math.max(1, baselineFrameCount - 1)));
     baselineMean[bin] = mean;
     baselineStd[bin] = deviation;
     for (let index = 0; index < samples; index += 1) {
+      if (Number.isNaN(power[offset + index])) continue;
       const score = (zScores[offset + index] - mean) / deviation;
       if (!Number.isFinite(score)) throw new RangeError("Spectrogram baseline normalization exceeds the supported numeric range.");
       zScores[offset + index] = score;
     }
   }
-  const absoluteScores = Float64Array.from(zScores, Math.abs);
+  const absoluteScores = Float64Array.from(zScores.filter(Number.isFinite), Math.abs);
   const colorLimit = Math.max(1, matlabPercentile(absoluteScores, 98));
   if (!Number.isFinite(colorLimit)) throw new RangeError("Spectrogram color range is not finite.");
   const outputBytes = [power, zScores, frequencies, times, baselineMean, baselineStd].reduce((sum, values) => sum + values.byteLength, 0);

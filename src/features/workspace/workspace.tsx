@@ -4036,7 +4036,7 @@ export default function Home() {
   }, [displaySettingsKey, overviewDisplayPolicy, filters, hasRecording, matlabAnatomicalLayout, meta, montage, overviewRefreshRevision, playbackRequestRevision, selectedChannels, signalViewStart, timebase, verifyingSource, waveformWidth]);
 
   const spectrogramInputPlan = useWorkspaceSpectrogram({
-    display, focusedChannel, hasRecording, meta, sessionKey, setSpectrogramState, signalViewStart,
+    display, displaySettingsKey, focusedChannel, hasRecording, meta, montage, sessionKey, setSpectrogramState, signalViewStart,
     sourceRef, spectrogramAnchor, spectrogramChannels, spectrogramOpen, spectrogramResultsRef, timebase,
   });
 
@@ -5965,8 +5965,11 @@ export default function Home() {
             const review = parseRecoveryProject(raw, recovery.duration, recovery.channelCount);
             return timedNavigationEvents(review.annotations, review.candidates, recovery.duration).filter(eventVisible);
           } catch { return undefined; }
-        }, (path) => setDirectoryEventProgress(`Checking ${path}…`),
-        [...hiddenLabelTypes].filter((key) => key.startsWith("recording:")).map((key) => key.slice("recording:".length)));
+        }, (path, position, total) => setDirectoryEventProgress(`Checking ${position} of ${total} · ${path}…`),
+        [...hiddenLabelTypes].filter((key) => key.startsWith("recording:")).map((key) => key.slice("recording:".length)),
+        async (recording) => catalog.plan.format !== "mat" || (await checkStandaloneMatPlan({
+          ...catalog.plan, recordings: [recording],
+        }, controller.signal, true)).recordings.length > 0);
       if (!current()) return;
       if (target) openDirectoryRecording(target.recording, {
         catalog, replaceSessionId: tab.id, event: target.event, incompleteEventChecks: incomplete,
@@ -6097,14 +6100,16 @@ export default function Home() {
         const controller = new AbortController();
         folderIndexAbortRef.current = controller;
         const batch = directoryBatchPlan(selection.plan, 0);
-        const checked = batch.format === "mat" ? await checkStandaloneMatPlan(batch, controller.signal) : batch;
+        const checked = batch.format === "mat" ? await checkStandaloneMatPlan(batch, controller.signal, true) : batch;
         if (controller.signal.aborted) return;
-        // Keep the filename catalog so later batches remain available, even if
-        // the initial batch had no standalone waveforms to open.
-        const plan = batch === selection.plan ? checked : selection.plan;
+        const plan = batch === selection.plan && checked.matFailures?.length ? {
+          ...selection.plan, matFailures: checked.matFailures,
+          recordings: selection.plan.recordings.filter(({ primary }) => !standaloneMatIssue(primary)),
+        } : selection.plan;
         setStagedDirectoryPlan(plan);
         if (!plan.recordings.length) return;
         await submitGuidedImport(plan, review, checked.recordings[0] ?? null);
+        // Directory sessions checks its visible batch when opened.
         void scanDirectoryEvents(checked, controller.signal, () => {}).catch(() => {});
       } else if (selectedFormat === "mat-dat" && selection.files.some((file) => /\.(mat|dat)$/i.test(file.name))) {
         setPendingDat(null);
@@ -7447,7 +7452,7 @@ export default function Home() {
                       <button type="button" className="queue-mini-button" aria-label="Continue events across sessions"
                         data-tutorial="directory-next-event" aria-pressed={queueAcrossSessions}
                         disabled={!sessionTabs.find((tab) => tab.id === activeSessionId)?.directoryId}
-                        title="Toggle next-event navigation across sessions" onClick={() => setQueueAcrossSessions((current) => !current)}>⇥</button>
+                        title="Find the next event across the loaded folder" onClick={() => setQueueAcrossSessions((current) => !current)}>⇥</button>
                       <button type="button" className="queue-mini-button" data-tutorial="label-visibility"
                         aria-label={labelsVisible ? "Hide all labels" : "Show all labels"} aria-pressed={!labelsVisible}
                         title={labelsVisible ? "Hide labels" : "Show labels"}
@@ -7866,7 +7871,7 @@ export default function Home() {
               spectrum={matchingSpectrogram?.result ?? null}
               progress={matchingSpectrogram?.progress ?? 0}
               sampleRate={spectrogramInputPlan.plan?.sampleRate ?? 0}
-              channelCount={spectrogramInputPlan.plan?.sourceIndices.length ?? 0}
+              channelCount={spectrogramInputPlan.plan?.montage?.traces.length ?? 0}
               inputError={spectrogramInputPlan.error || matchingSpectrogram?.error || ""}
               viewStart={viewStart}
               viewDuration={timebase}

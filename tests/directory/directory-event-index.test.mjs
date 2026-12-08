@@ -13,7 +13,7 @@ import { matWriter, legacyMatFile } from "../fixtures/legacy-mat.mjs";
 import { indexMatRecordingLabels, parseLegacyMatMetadata, parseEDFHeader, parseEDFAnnotations } from "../../src/infrastructure/recordings/eeg-core.ts";
 import { COMMON_EVENT_KEYWORDS, createEventLabelMatcher, eventKeywords, eventLabelMatches, readDirectoryEventIndex } from "../../src/features/directory/directory-event-index.ts";
 import { directoryEventCache, findNextDirectoryEvent, nextTimedEvent, scanDirectoryEvents } from "../../src/features/directory/directory-event-client.ts";
-import { planDirectoryImport } from "../../src/features/directory/directory-import.ts";
+import { directoryBatchPlan, planDirectoryImport } from "../../src/features/directory/directory-import.ts";
 import { createNeurotraceProjectArchive } from "../../src/infrastructure/storage/neurotrace-project.ts";
 
 /** Encodes synthetic session events in a MATLAB fixture. */
@@ -546,6 +546,40 @@ test("next event follows updated folder filters when the current recording is ex
     new AbortController().signal, () => [{ label: "Stim", timeSec: 5 }], () => {});
   assert.equal(result.target.recording, plan.recordings[2]);
   assert.equal(result.target.event.timeSec, 5);
+});
+
+test("searches beyond the first batch using only MAT metadata and retains folder order", async () => {
+  const plan = planDirectoryImport(Array.from({ length: 110 }, (_, index) => [
+    fileAt(`study/session${index}.mat`), fileAt(`study/session${index}.dat`),
+  ]).flat(), "mat-dat");
+  const batch = directoryBatchPlan(plan, 0);
+  const sent = [];
+  const progress = [];
+  const workers = [];
+  const original = globalThis.Worker;
+  globalThis.Worker = class {
+    constructor() { workers.push(this); }
+    postMessage({ id, request }) {
+      assert.match(request.file.name, /\.mat$/);
+      sent.push(request.file.name);
+      const reply = () => this.onmessage({ data: { id, result: { state: "ready", labels: [], warnings: [],
+        firstEvent: { label: "Stim", timeSec: request.file.name === "session52.mat" ? 10 : 1 } } } });
+      if (request.file.name === "session52.mat") setTimeout(reply, 3);
+      else queueMicrotask(reply);
+    }
+    terminate() { this.terminated = true; }
+  };
+  try {
+    assert.equal(batch.recordings.length, 50);
+    const result = await findNextDirectoryEvent(batch, batch.recordings[0].id, "stim", new AbortController().signal,
+      (recording) => Number(recording.primary.name.match(/\d+/)[0]) < 52 ? [] : undefined,
+      (_path, position, total) => progress.push([position, total]));
+    assert.equal(result.target.recording, plan.recordings[52]);
+    assert.equal(result.target.event.timeSec, 10);
+    assert.deepEqual(sent, ["session52.mat", "session53.mat", "session54.mat"]);
+    assert.deepEqual(progress, [[53, 110]]);
+    assert.ok(workers.every((worker) => worker.terminated));
+  } finally { if (original === undefined) delete globalThis.Worker; else globalThis.Worker = original; }
 });
 
 

@@ -252,8 +252,8 @@ test("loading a source or applying a session snapshot clears the previous record
     // the reset it would silently change the next recording's normalization.
     let requestedAnchor;
     const input = variable("spectrogramInputPlan", { useMemo: (fn) => fn(), spectrogramAnchor: env.anchor,
-      signalViewStart: 0, timebase: 20, meta, spectrogramSourceIndex: 0, spectrogramChannels: [], sessionKey: "next-session",
-      matlabSpectrogramInputPlan: (_meta, _row, _start, _duration, anchor) => {
+      signalViewStart: 0, timebase: 20, meta, montage: "referential", tracesKey: "[0]", displayReady: true, spectrogramOpen: true, sessionKey: "next-session",
+      montagedSpectrogramInputPlan: (_meta, _montage, _traces, _start, _duration, anchor) => {
         requestedAnchor = anchor;
         return { sourceIndices: [0], sampleCount: 20, baselineTime: anchor };
       } });
@@ -262,7 +262,7 @@ test("loading a source or applying a session snapshot clears the previous record
   }
 });
 
-test("finishing a waveform refresh does not reread and recompute an unchanged raw spectrogram", () => {
+test("finishing a waveform refresh does not reread and recompute an unchanged mounted-trace spectrogram", () => {
   let previousDependencies;
   let previousPlan;
   let requests = 0;
@@ -274,8 +274,8 @@ test("finishing a waveform refresh does not reread and recompute an unchanged ra
     return previousPlan;
   };
   const base = { useMemo, spectrogramAnchor: 4, signalViewStart: 0, timebase: 20,
-    meta: defaultMeta, sessionKey: "recording", spectrogramSourceIndex: 0, spectrogramChannels: [],
-    matlabSpectrogramInputPlan: (_meta, sourceIndex) => {
+    meta: defaultMeta, sessionKey: "recording", montage: "referential", tracesKey: "[0]", displayReady: true, spectrogramOpen: true,
+    montagedSpectrogramInputPlan: (_meta, _montage, [sourceIndex]) => {
       requests++;
       return { sourceIndices: [sourceIndex], sampleCount: 20000, baselineTime: 4 };
     } };
@@ -284,7 +284,7 @@ test("finishing a waveform refresh does not reread and recompute an unchanged ra
   const refreshed = variable("spectrogramInputPlan", { ...base, display: display() });
   assert.equal(requests, 1);
   assert.equal(refreshed, first, "stable memo identity prevents the read effect and worker from restarting");
-  const differentContact = variable("spectrogramInputPlan", { ...base, spectrogramSourceIndex: 1 });
+  const differentContact = variable("spectrogramInputPlan", { ...base, tracesKey: "[1]" });
   assert.equal(requests, 2);
   assert.notEqual(differentContact, first);
   assert.notEqual(differentContact.requestKey, first.requestKey);

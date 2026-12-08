@@ -101,7 +101,7 @@ flowchart TD
   Display --> Processing[FIR / optional filters / buildMontage]
   Processing --> Cache[Source-and-settings-scoped sample and summary caches]
   Cache --> Canvas[Peak-preserving waveform and canvas]
-  Source --> Spectrum[Raw group / full-window wavelet worker]
+  Source --> Spectrum[Active montage / full-window wavelet worker]
   Source --> Overview[Background full-session overview]
   Labels --> Review[Reviewer annotations]
   Review --> Recovery[Browser recovery storage]
@@ -171,7 +171,7 @@ Illustrative object snapshot with one synthetic EDF open; source names come from
 | Time/window units, cursor, playback, gestures, selection, history | [Loading and navigation](#loading-memory-panning-and-zooming) | [Window units](../src/features/waveform/window-amount.ts), [playback](../src/features/waveform/playback.ts), [selection tests](../tests/waveform/channel-selection.test.mjs) |
 | Montage, grouping, gain, centering, clamp/overlap | [Montages](#montages), [rendering](#wide-window-resampling-and-trace-rendering) | [Montage pairs](../src/features/waveform/bipolar-montage.ts), [layout](../src/features/waveform/channel-layout.ts), [stability tests](../tests/waveform/montage-render-stability.test.mjs) |
 | FIR, optional filtering, decimation, sample timing | [Numerical contracts](#numerical-contracts), [filters](#filters) | [FIR](../src/features/waveform/matlab-display-processing.ts), [independent tests](../tests/waveform/matlab-display-processing.test.mjs) |
-| Spectrogram, raw-group averaging, full-window tiles, frequency/color controls | [Loading and navigation](#loading-memory-panning-and-zooming), [numerical contracts](#numerical-contracts) | [Wavelets](../src/features/spectrogram/matlab-spectrogram.ts), [full window](../src/features/spectrogram/full-window-spectrogram.ts), [DFT tests](../tests/spectrogram/matlab-spectrogram.test.mjs) |
+| Spectrogram, montage power averaging, full-window tiles, frequency/color controls | [Loading and navigation](#loading-memory-panning-and-zooming), [numerical contracts](#numerical-contracts) | [Wavelets](../src/features/spectrogram/matlab-spectrogram.ts), [full window](../src/features/spectrogram/full-window-spectrogram.ts), [DFT tests](../tests/spectrogram/matlab-spectrogram.test.mjs) |
 | Byte/read/decode measurements, frame cadence, estimated allocations | [Diagnostics](#diagnostics) | [Collector](../src/shared/diagnostics/performance-diagnostics.ts), [tests](../tests/diagnostics/performance-diagnostics.test.mjs) |
 | Info subtabs, toolbar, settings, remappable shortcuts, tutorials | [Workspace and tutorials](#workspace-and-tutorials), [navigation](#loading-memory-panning-and-zooming) | [Layout](../src/features/workspace/workspace-layout.ts), [shortcuts](../src/features/workspace/shortcuts.ts), [tutorial tests](../tests/tutorials/tutorials.test.mjs) |
 | Static deployment, local launcher, retained Worker adapter | [Operations](#operations-and-known-limitations) | [Workflow](../.github/workflows/deploy-pages.yml), [release tests](../tests/workspace/pages-release.test.mjs) |
@@ -197,7 +197,7 @@ Header extrema define the scale and offset; voltage-unit conversion is separate.
 - **Recording selection:** Click **Load a recording**, choose **EDF / EDF+**, **MAT + DAT**, or **MAT**, then choose **Files** or **Folder**. The first matching recording opens automatically. MAT accepts standalone waveforms. MAT + DAT pairs files with the same basename in the same folder, ignoring case. Select both together or pick the companion next. Raw DAT layout may need manual entry.
 - **Drag and drop:** Drop files or a folder onto the workspace or loader. A format selected in the loader applies to native picks and drops. Without a format selected, drops use automatic format detection. Dropped companion files can supplement an active recording.
 - **Folder session loading:** Folder picks and drops include subfolders. OpenNeurotrace catalogs the paths and prepares up to 50 sessions at a time in natural path order. The first eligible recording opens automatically. Click the folder header to browse, enter a batch number, see skipped files, or apply **Change folder filters**. Waveforms load when a recording opens. Select the folder again after a reload to restore access to its files.
-  - **Next event:** Open **Labels → Window / Instance**. Enter comma-separated keywords in the Instance Queue search and use the right arrow to move to the next match. With **Continue events across sessions** enabled beside search, the queue can open a later recording and pin its earliest matching event. Whole-session labels have no event time.
+  - **Next event:** Open **Labels → Window / Instance**. Enter comma-separated keywords in the Instance Queue search and use the right arrow to move to the next match. With **Continue events across sessions** enabled beside search, the queue searches metadata across later folder batches and opens the first matching recording at its earliest matching event. Whole-session labels have no event time.
   - **Filter by event label:** Use **Common keywords** in the loaded folder to add or remove presets such as Seizure / Sz / Seiz, Spikes / sharp waves, Artifact, and Stimulation. The presets share the Instance Queue’s keyword list. Matching is case-insensitive literal text: commas mean **any** keyword, and spaces remain a phrase (for example, `seizure, EEG onset`). This searches existing event-label text, not filenames, and does not classify signals or infer diagnoses. **Remove filters** restores the list. Applied folder filters also determine the eligible directory navigation list; queue queries remain a separate selection.
   - **Background label checks:** Automatic checks are limited to the current batch. Applying an event-label folder filter explicitly searches the full catalog with a cancellable check. EDF+ labels are read when a recording opens, during next-event search, or when a folder filter needs them. MAT + DAT label checks read MAT companion metadata. DAT samples stay untouched. Uncompressed MAT waveform payloads are skipped. Compressed containers must be streamed through, so their first check can take longer. Completed checks are reused.
   - **Format-filtered folders:** Mixed folders are allowed. Choosing **EDF / EDF+**, **MAT**, or **MAT + DAT** includes only that type; other recording types are ignored, not attached as metadata. No matching files produces an explicit message rather than opening another format. Automatic detection without a chosen folder format still rejects mixed collections instead of guessing. Duplicate case-insensitive paths remain errors. MAT + DAT pairs must have matching basenames in the same folder. Loading a folder keeps every complete pair and lists each skipped file with its expected companion in Directory sessions. A folder with zero complete pairs shows the report without a load action. Explicit loose-file selections still require complete pairs. Standalone **MAT** checks for embedded signal matrices in batches. The list marks metadata-only entries as skipped and gives the reason. If the first batch has no usable recordings, the list opens so you can continue to the next batch. JSON/TSV and other non-recording companions are allowed. When a recording opens, its contents are checked against the collection format. Unreadable or mismatched entries show a retryable error. Projects use their saved contents, not nearby companion files. Projects opened from a collection must include their recording; for a reference-only project, open its original recording first and then open the project through Files.
@@ -283,7 +283,7 @@ The legacy loaded-window reference helper is still available for MATLAB equation
 
 
 - The spectrogram analyzes the focused channel's complete raw electrode group in source order, including hidden contacts; ungrouped channels are analyzed individually. It does not average the displayed montage or all enabled channels. It covers the full visible window, not the MATLAB viewer's former ±15-second crop. Clicking the waveform chooses the pre-click baseline anchor without limiting coverage. Short views (up to 65,536 samples, reduced for very large groups) use the exact full-window transform. Longer views use a labeled **full-window wavelet overview**: bounded power-of-two tiles with up to 8 seconds of circular context per side, halos discarded, and at most 2,048 time cells averaging log-power. This is not bit-identical to a single full-length circular FFT, especially near Nyquist. One sample-weighted pre-click baseline is shared across all tiles; tiles are never normalized independently. Color limits for overviews use their displayed time-cell Z-scores. Missing-data tiles stay blank. One terminable computation worker and one reusable source reader keep the UI responsive, show progress, and cancel obsolete work. Raw tile input is bounded to 32 MiB; transform/output limits remain enforced.
-- Spectrograms implement the supplied `awt_freqlist` Gabor-5 equations with an exact-length circular transform. They retain the reference's log-spaced frequency centers from 1 to 150 Hz only where they are at or below the recording's Nyquist limit (half its sample rate): at most 60 centers, with none shifted to fit the shortened range. Each row is placed at its actual frequency on a linear Hz axis. This intentionally corrects the MATLAB viewer's uniform image-row placement and above-Nyquist display. Power is averaged across raw group channels before `10*log10(power + eps)`, then normalized by the pre-click mean and sample standard deviation; the reference's first-half fallback is retained when fewer than five pre-click samples exist. Default color limits use the 98th percentile of absolute Z-scores in the retained rows, with a minimum of ±1, so colors can differ from MATLAB when unsupported rows are omitted. No AR whitening, STFT framing, or extra smoothing is applied. Scales outside the toolbox's valid interval still produce zero power and a warning, as in the reference. Transform work runs in a terminable worker, with no main-thread fallback. Independent direct-DFT tests verify the equations and odd/even endpoints; this is not a completed MATLAB-runtime golden comparison.
+- Spectrograms implement the supplied `awt_freqlist` Gabor-5 equations with an exact-length circular transform. They retain the reference's log-spaced frequency centers from 1 to 150 Hz only where they are at or below the recording's Nyquist limit (half its sample rate): at most 60 centers, with none shifted to fit the shortened range. Each row is placed at its actual frequency on a linear Hz axis. This intentionally corrects the MATLAB viewer's uniform image-row placement and above-Nyquist display. The wavelet worker applies the displayed montage to native-rate samples. Selecting several displayed traces averages their power before `10*log10(power + eps)`, then normalized by the pre-click mean and sample standard deviation; the reference's first-half fallback is retained when fewer than five pre-click samples exist. Default color limits use the 98th percentile of absolute Z-scores in the retained rows, with a minimum of ±1, so colors can differ from MATLAB when unsupported rows are omitted. No AR whitening, STFT framing, or extra smoothing is applied. Scales outside the toolbox's valid interval still produce zero power and a warning, as in the reference. Transform work runs in a terminable worker, with no main-thread fallback. Independent direct-DFT tests verify the equations and odd/even endpoints; this is not a completed MATLAB-runtime golden comparison.
 - Panning moves the current waveform and spectrogram every animation frame. After the movement pauses for 180 ms, the app loads and processes the newly visible data.
 - Playback keeps the playhead centered while the waveform scrolls underneath it, including at the start and end of the file. It prepares overlapping data ahead of the visible window without showing a loading indicator. If playback exhausts that buffer, the waveform and clock wait together and the loading indicator appears after 300 ms; other navigation keeps immediate loading feedback. Waveform frames are drawn on one reusable offscreen canvas and presented in a single copy, under the existing pixel limit.
 - Every completed signal window is tied to the viewport that requested it. Superseded work is canceled, and stale geometry is not stretched into a new zoom while replacement samples are prepared.
@@ -298,7 +298,7 @@ The legacy loaded-window reference helper is still available for MATLAB equation
 - [src/infrastructure/recordings/edf/edf-envelope.ts](../src/infrastructure/recordings/edf/edf-envelope.ts) and [src/infrastructure/recordings/dat/raw-dat-envelope.ts](../src/infrastructure/recordings/dat/raw-dat-envelope.ts) — zoomed-out min/max summaries.
 - [src/infrastructure/recordings/matlab/mat73-worker.ts](../src/infrastructure/recordings/matlab/mat73-worker.ts) — file-backed MATLAB v7.3 reads.
 - [src/features/waveform/matlab-display-processing.ts](../src/features/waveform/matlab-display-processing.ts) and [src/features/waveform/matlab-display-window.ts](../src/features/waveform/matlab-display-window.ts) — reference FIR, loaded-window timing, bounded processing, and post-montage extrema.
-- [src/features/spectrogram/matlab-spectrogram.ts](../src/features/spectrogram/matlab-spectrogram.ts), [src/features/spectrogram/matlab-spectrogram-input.ts](../src/features/spectrogram/matlab-spectrogram-input.ts), and `app/full-window-spectrogram*.ts` — Gabor power/baseline computation, raw-group full-window planning, and bounded worker-driven overviews.
+- [src/features/spectrogram/matlab-spectrogram.ts](../src/features/spectrogram/matlab-spectrogram.ts), [src/features/spectrogram/matlab-spectrogram-input.ts](../src/features/spectrogram/matlab-spectrogram-input.ts), and `app/full-window-spectrogram*.ts` — Gabor power/baseline computation, montage-aware full-window planning, and bounded worker-driven overviews.
 - [src/features/waveform/waveform-geometry.ts](../src/features/waveform/waveform-geometry.ts) — maintains stable row baselines and bounds clipping/dropout geometry.
 
 Click a group name to select all its contacts. **Shift-click channel names** to combine individual contacts; selected names stay highlighted. Open **Spectrogram** to average their raw-channel power automatically. The spectrogram names the selected channels and states that it is an average. A plain click anywhere in the recording canvas replaces the previous selection with the nearest channel. Cursor placement, time-range selection, seizure onset/offset marking, box zoom, and label drops work in the gaps between groups and the empty space above or below channels too. Escape or a click on empty workspace outside the recording area clears every selected channel and its waveform highlight. Shift-clicking a selected group again removes it. Selected contacts must have matching sample rates. Recent completed results are reused.
@@ -960,6 +960,8 @@ export interface DirectoryRecording {
 export interface DirectoryImportPlan {
   format: DirectoryImportFormat;
   recordings: DirectoryRecording[];
+  /** All eligible recordings when this plan only displays one batch. */
+  catalogRecordings?: readonly DirectoryRecording[];
   /** Keep the original filename namespace when matching saved reviews. */
   unfilteredRecordings?: readonly DirectoryRecording[];
   eventKeywordFilter?: string;
@@ -1159,7 +1161,7 @@ export class MatDatImportError extends Error {
 </details>
 
 <details>
-<summary>src/features/spectrogram (24 declarations)</summary>
+<summary>src/features/spectrogram (26 declarations)</summary>
 
 ```mermaid
 classDiagram
@@ -1171,59 +1173,69 @@ classDiagram
   <<type>> T2
   class T3["SpectrogramSampleReader"]
   <<type>> T3
-  class T4["MatlabSpectrogramInputPlan"]
+  class T4["SpectrogramTrace"]
   <<type>> T4
-  class T5["MatlabSpectrogramWorkerRequest"]
-  <<interface>> T5
-  class T6["MatlabSpectrogramWorkerResponse"]
+  class T5["SpectrogramSamples"]
+  <<type>> T5
+  class T6["MatlabSpectrogramInputPlan"]
   <<type>> T6
-  class T7["MatlabSpectrogramRequest"]
+  class T7["MatlabSpectrogramWorkerRequest"]
   <<interface>> T7
-  class T8["MatlabSpectrogramResult"]
-  <<interface>> T8
-  class T9["Radix2Plan"]
-  class T10["ExactDftPlan"]
-  class T11["SpectrogramComputeRequest"]
-  <<interface>> T11
-  T0 ..> T4 : type reference
-  T1 ..> T8 : type reference
+  class T8["MatlabSpectrogramWorkerResponse"]
+  <<type>> T8
+  class T9["MatlabSpectrogramRequest"]
+  <<interface>> T9
+  class T10["MatlabSpectrogramResult"]
+  <<interface>> T10
+  class T11["Radix2Plan"]
+  T0 ..> T6 : type reference
+  T1 ..> T10 : type reference
   T3 ..> T2 : type reference
-  T5 ..> T7 : type reference
-  T6 ..> T8 : type reference
-  T10 ..> T9 : type reference
+  T6 ..> T4 : type reference
+  T7 ..> T9 : type reference
+  T8 ..> T10 : type reference
 ```
 
 ```mermaid
 classDiagram
-  class T0["SpectrogramAverageSignalRequest"]
-  <<interface>> T0
-  class T1["SpectrogramAverageComputeRequest"]
+  class T0["ExactDftPlan"]
+  class T1["SpectrogramComputeRequest"]
   <<interface>> T1
-  class T2["SpectrogramComputeMetrics"]
+  class T2["SpectrogramAverageSignalRequest"]
   <<interface>> T2
-  class T3["SpectrogramComputeResult"]
+  class T3["SpectrogramAverageComputeRequest"]
   <<interface>> T3
-  class T4["SpectrogramTool"]
-  <<type>> T4
-  class T5["SpectrogramZoomBox"]
-  <<type>> T5
-  class T6["SpectrogramPanelProps"]
+  class T4["SpectrogramComputeMetrics"]
+  <<interface>> T4
+  class T5["SpectrogramComputeResult"]
+  <<interface>> T5
+  class T6["SpectrogramTool"]
   <<type>> T6
-  class T7["SpectrogramWorkerOptions"]
-  <<interface>> T7
-  class T8["SpectrogramWorkerRequest"]
+  class T7["SpectrogramZoomBox"]
+  <<type>> T7
+  class T8["SpectrogramPanelProps"]
   <<type>> T8
-  class T9["SpectrogramWorkerResponse"]
-  <<type>> T9
-  class T10["SpectrogramState"]
+  class T9["SpectrogramWorkerOptions"]
+  <<interface>> T9
+  class T10["SpectrogramWorkerRequest"]
   <<type>> T10
-  class T11["WorkspaceSpectrogramInputs"]
+  class T11["SpectrogramWorkerResponse"]
   <<type>> T11
-  T1 ..> T0 : type reference
+  T2 ..> T1 : type reference
   T3 ..> T2 : type reference
-  T8 ..> T1 : type reference
-  T9 ..> T3 : type reference
-  T11 ..> T10 : type reference
+  T5 ..> T4 : type reference
+  T10 ..> T1 : type reference
+  T10 ..> T3 : type reference
+  T11 ..> T5 : type reference
+```
+
+```mermaid
+classDiagram
+  class T0["SpectrogramState"]
+  <<type>> T0
+  class T1["WorkspaceSpectrogramInputs"]
+  <<type>> T1
+  T1 ..> T0 : type reference
 ```
 
 **FullSpectrogramRequest** (type) — [source](../src/features/spectrogram/full-window-spectrogram-worker.ts)
@@ -1255,10 +1267,24 @@ type Samples = Float32Array | Float64Array;
 export type SpectrogramSampleReader = (offset: number, count: number) => Promise<Samples[]>;
 ```
 
+**SpectrogramTrace** (type) — [source](../src/features/spectrogram/matlab-spectrogram-input.ts)
+
+```typescript
+type SpectrogramTrace = { label: string; primary: number; sources: number[] };
+```
+
+**SpectrogramSamples** (type) — [source](../src/features/spectrogram/matlab-spectrogram-input.ts)
+
+```typescript
+type SpectrogramSamples = Float32Array | Float64Array;
+```
+
 **MatlabSpectrogramInputPlan** (type) — [source](../src/features/spectrogram/matlab-spectrogram-input.ts)
 
 ```typescript
-export type MatlabSpectrogramInputPlan = NonNullable<ReturnType<typeof matlabSpectrogramInputPlan>>;
+export type MatlabSpectrogramInputPlan = NonNullable<ReturnType<typeof matlabSpectrogramInputPlan>> & {
+  montage?: { mode: MontageMode; traces: SpectrogramTrace[] };
+};
 ```
 
 **MatlabSpectrogramWorkerRequest** (interface) — [source](../src/features/spectrogram/matlab-spectrogram-worker.ts)
@@ -1279,7 +1305,7 @@ export type MatlabSpectrogramWorkerResponse =
 
 ```typescript
 export interface MatlabSpectrogramRequest {
-  /** Already cropped, synchronized raw group channels; no filtering or resampling. */
+  /** Already cropped, synchronized native-rate traces. */
   data: readonly (Float32Array | Float64Array)[];
   sampleRate: number;
   /** Plot-axis time of the first supplied sample. */
@@ -1502,9 +1528,11 @@ export type SpectrogramState = {
 ```typescript
 type WorkspaceSpectrogramInputs = {
   display: DisplayWindow;
+  displaySettingsKey: string;
   focusedChannel: number;
   hasRecording: boolean;
   meta: RecordingMeta;
+  montage: MontageMode;
   sessionKey: string;
   setSpectrogramState: Dispatch<SetStateAction<SpectrogramState | null>>;
   signalViewStart: number;

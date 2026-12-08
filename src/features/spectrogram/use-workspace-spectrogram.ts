@@ -1,5 +1,5 @@
 /*
-Purpose: Plans and loads wavelet power from the current raw-source window.
+Purpose: Plans and loads wavelet power for the active display montage from native samples.
 File Dependencies: src/infrastructure/recordings/eeg-core.ts,
   src/features/spectrogram/full-window-spectrogram-client.ts,
   src/infrastructure/recordings/matlab/matlab-file-reader.ts,
@@ -11,11 +11,11 @@ File Dependencies: src/infrastructure/recordings/eeg-core.ts,
 
 import { useEffect, useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { computeFullWindowSpectrogramOffThread } from "./full-window-spectrogram-client";
-import { matlabSpectrogramInputPlan } from "./matlab-spectrogram-input";
+import { montagedSpectrogramInputPlan, spectrogramDisplayTraces } from "./matlab-spectrogram-input";
 import { createMatlabFileReader } from "../../infrastructure/recordings/matlab/matlab-file-reader";
 import { performanceDiagnostics } from "../../shared/diagnostics/workspace-performance";
 import { isAbortFailure, readMatlabSourceWindow } from "../../infrastructure/recordings/workspace-source-read";
-import type { RecordingMeta, SignalSource } from "../../infrastructure/recordings/eeg-core";
+import type { MontageMode, RecordingMeta, SignalSource } from "../../infrastructure/recordings/eeg-core";
 import type { MatlabSpectrogramResult } from "./matlab-spectrogram";
 import type { DisplayWindow } from "../waveform/workspace-display";
 
@@ -30,9 +30,11 @@ export type SpectrogramState = {
 /** Source and display inputs plus the per-workspace cache used across session switches. */
 type WorkspaceSpectrogramInputs = {
   display: DisplayWindow;
+  displaySettingsKey: string;
   focusedChannel: number;
   hasRecording: boolean;
   meta: RecordingMeta;
+  montage: MontageMode;
   sessionKey: string;
   setSpectrogramState: Dispatch<SetStateAction<SpectrogramState | null>>;
   signalViewStart: number;
@@ -47,9 +49,11 @@ type WorkspaceSpectrogramInputs = {
 /** Returns the current wavelet input plan and starts or cancels its worker request as source and view settings change. */
 export function useWorkspaceSpectrogram({
   display,
+  displaySettingsKey,
   focusedChannel,
   hasRecording,
   meta,
+  montage,
   sessionKey,
   setSpectrogramState,
   signalViewStart,
@@ -60,26 +64,26 @@ export function useWorkspaceSpectrogram({
   spectrogramResultsRef,
   timebase,
 }: WorkspaceSpectrogramInputs) {
-  // A waveform refresh creates new display arrays without changing the raw
-  // contact being analyzed. Depend on that contact, not the array identity, so
-  // completing a long waveform read does not restart the same spectrogram.
-  const spectrogramSourceIndex = display.primarySourceIndices[focusedChannel];
+  const displayReady = display.settingsKey === displaySettingsKey;
+  // Waveform refreshes can replace these arrays while leaving the derivations unchanged.
+  const tracesKey = spectrogramOpen && displayReady
+    ? JSON.stringify(spectrogramDisplayTraces(display, focusedChannel, spectrogramChannels)) : "[]";
   /** Builds the request key from source inputs and a baseline inside the visible time window. */
   const spectrogramInputPlan = useMemo(() => {
     const anchor = spectrogramAnchor !== null && spectrogramAnchor >= signalViewStart && spectrogramAnchor <= signalViewStart + timebase
       ? spectrogramAnchor : signalViewStart + timebase / 2;
     try {
-      const plan = matlabSpectrogramInputPlan(meta, spectrogramSourceIndex, signalViewStart, timebase, anchor, spectrogramChannels);
-      return { plan, error: "",
+      const plan = montagedSpectrogramInputPlan(meta, montage, JSON.parse(tracesKey), signalViewStart, timebase, anchor);
+      return { plan, error: plan || !spectrogramOpen ? "" : displayReady
+        ? "Select a displayed trace with samples in this window." : "",
         requestKey: JSON.stringify([sessionKey, plan]) };
     } catch (error) {
       return { plan: null, error: error instanceof Error ? error.message : "Invalid spectrogram inputs",
-        requestKey: JSON.stringify([sessionKey, signalViewStart, timebase, spectrogramSourceIndex]) };
+        requestKey: JSON.stringify([sessionKey, signalViewStart, timebase, montage, tracesKey]) };
     }
-  }, [meta, sessionKey, signalViewStart, spectrogramAnchor, spectrogramChannels, spectrogramSourceIndex, timebase]);
+  }, [displayReady, meta, montage, sessionKey, signalViewStart, spectrogramAnchor, spectrogramOpen, timebase, tracesKey]);
 
-  // Raw-group Gabor analysis covers the whole visible window. The worker asks
-  // for bounded source slices; never send reduced waveform/montage samples.
+  // The worker derives the montage from bounded native source slices.
   useEffect(() => {
     const source = sourceRef.current;
     const { plan, requestKey } = spectrogramInputPlan;
@@ -99,7 +103,7 @@ export function useWorkspaceSpectrogram({
     const abortController = new AbortController();
     const reader = createMatlabFileReader(source, { signal: abortController.signal });
     const operation = performanceDiagnostics.beginDecode({
-      label: `Full-window Gabor spectrogram · ${plan.sourceIndices.length}-channel power average`,
+      label: `Full-window Gabor spectrogram · ${plan.label}`,
       totalBytes: plan.sampleCount * plan.sourceIndices.length * 4,
       phase: "Computing full-window Gabor wavelets",
     });

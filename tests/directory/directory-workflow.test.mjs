@@ -190,6 +190,21 @@ test("folder startup checks only 50 MAT candidates and retains the later batches
   assert.equal(last.recordings.at(-1).primary, files.at(-1));
 });
 
+test("folder startup opens the first valid MAT without inspecting later waveforms", async () => {
+  const h = stageHarness("mat");
+  h.env.pendingDat = null;
+  h.env.checkStandaloneMatPlan = checkStandaloneMatPlan;
+  const metadata = legacyMatFile({ name: "00-metadata.mat", compressed: true });
+  const waveform = standaloneMatFile({ name: "01-waveform.mat", compressed: true });
+  const later = new File([""], "02-later.mat");
+  later.slice = () => assert.fail("opening the first usable file must leave the later file unchecked");
+  await h.stage([metadata, waveform, later], true, "mat");
+  assert.equal(h.env.uploadError, null);
+  assert.equal(h.collections[0].first.primary, waveform);
+  assert.deepEqual(h.collections[0].plan.recordings.map(({ primary }) => primary), [waveform, later]);
+  assert.equal(standaloneMatIssue(later), undefined);
+});
+
 test("automatic detection without an explicit folder format does not reuse stale manual choices", async () => {
   const h = stageHarness("neurotrace");
   await h.stage([unreadableFile("root/session.mat"), unreadableFile("root/session.dat")]);

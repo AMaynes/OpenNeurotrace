@@ -2,7 +2,8 @@
 Purpose: Checks full window spectrogram behavior with deterministic fixtures and controlled runtime boundaries.
 File Dependencies: src/features/spectrogram/full-window-spectrogram-client.ts,
   src/features/spectrogram/full-window-spectrogram.ts, src/features/spectrogram/matlab-spectrogram-input.ts,
-  src/features/spectrogram/matlab-spectrogram.ts, src/features/spectrogram/use-workspace-spectrogram.ts.
+  src/features/spectrogram/matlab-spectrogram.ts, src/features/spectrogram/use-workspace-spectrogram.ts,
+  src/infrastructure/recordings/eeg-core.ts.
 */
 
 
@@ -11,7 +12,8 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import { computeMatlabSpectrogram } from "../../src/features/spectrogram/matlab-spectrogram.ts";
-import { matlabSpectrogramInputPlan } from "../../src/features/spectrogram/matlab-spectrogram-input.ts";
+import { matlabSpectrogramInputPlan, montagedSpectrogramInputPlan, spectrogramDisplayTraces } from "../../src/features/spectrogram/matlab-spectrogram-input.ts";
+import { buildMontage } from "../../src/infrastructure/recordings/eeg-core.ts";
 import { computeFullWindowSpectrogram, spectrogramTileSize, SPECTROGRAM_MAX_COLUMNS, SPECTROGRAM_MAX_TILE_SAMPLES } from "../../src/features/spectrogram/full-window-spectrogram.ts";
 import { computeFullWindowSpectrogramOffThread } from "../../src/features/spectrogram/full-window-spectrogram-client.ts";
 
@@ -28,6 +30,46 @@ function samples(length) {
   });
 }
 const withoutMetrics = (result) => Object.fromEntries(Object.entries(result).filter(([key]) => key !== "metrics"));
+
+test("the worker's spectrogram matches the plotted raw, average-reference, and bipolar derivations", async () => {
+  const rate = 128, count = 512;
+  for (const [channelLabels, mode, bipolarKind] of [
+    [["LA1", "LA2", "LA3"], "referential"],
+    [["LA1", "LA2", "LA3", "Marker"], "average-reference"],
+    [["LA1", "LA2", "LA3"], "bipolar", "anatomical"],
+    [["EEG Fp1", "EEG F7", "EEG F3"], "bipolar", "scalp"],
+  ]) {
+    const sampleRates = channelLabels.map(() => rate);
+    const data = channelLabels.map((_, channel) =>
+      Float64Array.from({ length: count }, (_, i) => Math.sin(i / (2 + channel)) + channel * i / count));
+    const display = buildMontage(data, channelLabels, mode, new Set(), sampleRates, undefined,
+      { bipolarKind, channelUnits: channelLabels.map((label) => label === "Marker" ? "counts" : "µV") });
+    assert.ok(display.data.length > 1);
+    for (const selected of [[], display.primarySourceIndices]) {
+      const traces = spectrogramDisplayTraces(display, 0, selected);
+      const actualPlan = montagedSpectrogramInputPlan({ channelLabels, sampleRates, durationSec: count / rate },
+        mode, traces, 0, count / rate, 2);
+      const result = await computeFullWindowSpectrogram(actualPlan, async (offset, length) =>
+        actualPlan.sourceIndices.map((source) => data[source].slice(offset, offset + length)));
+      const exact = computeMatlabSpectrogram({ ...actualPlan, data: selected.length ? display.data : [display.data[0]] });
+      assert.deepEqual(withoutMetrics(result), withoutMetrics(exact));
+      assert.ok(result.frequencies.at(-1) <= rate / 2);
+      if (mode === "average-reference") assert.ok(!actualPlan.sourceIndices.includes(3));
+    }
+  }
+});
+
+test("a short window with a gap keeps valid power on both sides at the original times", async () => {
+  const data = samples(1024);
+  data.fill(NaN, 400, 600);
+  const p = plan(data.length, 128);
+  const result = await computeFullWindowSpectrogram(p, async () => [data]);
+  assert.equal(result.width, 1024);
+  assert.equal(result.times[500], 500 / 128);
+  assert.ok(Number.isFinite(result.zScores[399]));
+  assert.ok(result.zScores.subarray(400, 600).every(Number.isNaN));
+  assert.ok(Number.isFinite(result.zScores[600]));
+});
 
 test("full 120-second view is exact, not a centered 30-second crop", async () => {
   const input = samples(24000), p = plan(input.length, 200, 123.006, 200);

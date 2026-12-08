@@ -1,10 +1,14 @@
 /*
 Purpose: Raw-group selection and MATLAB sample timing, covering the full visible window.
-File Dependencies: src/infrastructure/recordings/eeg-core.ts.
+File Dependencies: src/infrastructure/recordings/eeg-core.ts, src/features/waveform/workspace-display.ts.
 */
 
 
-import { anatomicalChannelGroup, type RecordingMeta } from "../../infrastructure/recordings/eeg-core.ts";
+import { anatomicalChannelGroup, type MontageMode, type RecordingMeta } from "../../infrastructure/recordings/eeg-core.ts";
+import type { DisplayWindow } from "../waveform/workspace-display.ts";
+
+type SpectrogramTrace = { label: string; primary: number; sources: number[] };
+type SpectrogramSamples = Float32Array | Float64Array;
 
 // anatomicalChannelGroup also accepts labels produced by display montages
 // (LA1-2). MATLAB's ChannelMat source grouping accepts only raw contact names.
@@ -68,4 +72,75 @@ export function matlabSpectrogramInputPlan(
   };
 }
 
-export type MatlabSpectrogramInputPlan = NonNullable<ReturnType<typeof matlabSpectrogramInputPlan>>;
+export type MatlabSpectrogramInputPlan = NonNullable<ReturnType<typeof matlabSpectrogramInputPlan>> & {
+  montage?: { mode: MontageMode; traces: SpectrogramTrace[] };
+};
+
+/** Uses the focused display row, or every row highlighted by an explicit selection. */
+export function spectrogramDisplayTraces(
+  display: Pick<DisplayWindow, "labels" | "primarySourceIndices" | "sourceIndices">,
+  focused: number,
+  selected: readonly number[],
+): SpectrogramTrace[] {
+  const positions = selected.length ? display.primarySourceIndices.flatMap((primary, index) =>
+    selected.includes(primary) ? [index] : []) : [focused];
+  return positions.flatMap((index) => {
+    const sources = display.sourceIndices[index];
+    const primary = display.primarySourceIndices[index];
+    return sources?.includes(primary) ? [{ label: display.labels[index], primary, sources }] : [];
+  });
+}
+
+/** Reuses MATLAB time bounds and the native sampling rate of the displayed derivations. */
+export function montagedSpectrogramInputPlan(
+  meta: Pick<RecordingMeta, "channelLabels" | "sampleRates" | "durationSec">,
+  mode: MontageMode,
+  traces: SpectrogramTrace[],
+  viewStart: number,
+  viewDuration: number,
+  clickTime: number,
+): MatlabSpectrogramInputPlan | null {
+  if (!traces.length) return null;
+  const primary = traces[0].primary;
+  const plan = matlabSpectrogramInputPlan(meta, primary, viewStart, viewDuration, clickTime, [primary]);
+  if (!plan) return null;
+  const sourceIndices = [...new Set(traces.flatMap(({ sources }) => sources))];
+  if (sourceIndices.some((index) => !Number.isFinite(meta.sampleRates[index])
+    || Math.abs(meta.sampleRates[index] - plan.sampleRate) > 1e-9)) {
+    throw new Error("Selected spectrogram traces must share a sample rate.");
+  }
+  return { ...plan, sourceIndices, montage: { mode, traces },
+    label: traces.length === 1 ? traces[0].label : `Average power · ${traces.length} traces` };
+}
+
+/** Applies the displayed derivations to synchronized native samples in the wavelet worker. */
+export function spectrogramMontageSamples(plan: MatlabSpectrogramInputPlan, samples: SpectrogramSamples[]): SpectrogramSamples[] {
+  const montage = plan.montage;
+  if (!montage) return samples;
+  const bySource = new Map(plan.sourceIndices.map((index, position) => [index, samples[position]]));
+  const count = samples[0].length;
+  let average: Float64Array | undefined;
+  if (montage.mode === "average" || montage.mode === "average-reference") {
+    // buildMontage publishes the same compatible reference pool for each CAR trace.
+    average = new Float64Array(count);
+    const finiteCounts = new Uint32Array(count);
+    for (const index of montage.traces[0].sources) {
+      const values = bySource.get(index)!;
+      for (let sample = 0; sample < count; sample++) {
+        if (!Number.isFinite(values[sample])) continue;
+        average[sample] += values[sample];
+        finiteCounts[sample]++;
+      }
+    }
+    for (let sample = 0; sample < count; sample++) average[sample] = finiteCounts[sample]
+      ? average[sample] / finiteCounts[sample] : NaN;
+  }
+  return montage.traces.map(({ primary, sources }) => {
+    const values = bySource.get(primary)!;
+    const reference = average ?? (montage.mode === "bipolar" && sources.length === 2
+      ? bySource.get(sources[0] === primary ? sources[1] : sources[0]) : undefined);
+    if (!reference) return values;
+    return Float64Array.from(values, (value, index) =>
+      Number.isFinite(value) && Number.isFinite(reference[index]) ? value - reference[index] : NaN);
+  });
+}

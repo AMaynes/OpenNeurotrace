@@ -58,7 +58,7 @@ export function standaloneMatIssue(file: File): string | null | undefined {
 }
 
 /** Retains standalone recordings in their original order and explains every skipped MAT file. */
-export async function checkStandaloneMatPlan(plan: DirectoryImportPlan, signal: AbortSignal): Promise<DirectoryImportPlan> {
+export async function checkStandaloneMatPlan(plan: DirectoryImportPlan, signal: AbortSignal, stopAfterFirst = false): Promise<DirectoryImportPlan> {
   const recordings: DirectoryImportPlan["recordings"] = [];
   const matFailures: NonNullable<DirectoryImportPlan["matFailures"]> = [];
   for (const recording of plan.recordings) {
@@ -76,11 +76,13 @@ export async function checkStandaloneMatPlan(plan: DirectoryImportPlan, signal: 
       signal.throwIfAborted();
       standaloneMatChecks.set(recording.primary, reason);
     }
-    if (reason === null) recordings.push(recording);
-    else matFailures.push({ filePath: recording.relativePath, reason });
+    if (reason === null) {
+      recordings.push(recording);
+      if (stopAfterFirst) break;
+    } else matFailures.push({ filePath: recording.relativePath, reason });
   }
   signal.throwIfAborted();
-  return matFailures.length || plan.matFailures ? { ...plan, recordings, matFailures } : plan;
+  return stopAfterFirst || matFailures.length || plan.matFailures ? { ...plan, recordings, matFailures } : plan;
 }
 
 /** Reuse staged companions only for the same recording, never an unrelated new selection. */

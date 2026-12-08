@@ -585,8 +585,8 @@ export function SpectrogramPanel({
         ));
       }}
     />
-    <div className="spectrogram-label" title={`${label} · ${channelCount}-channel raw power average · MATLAB Gabor wavelets · ${spectrum ? `${spectrum.height} log-spaced analysis bins ${formatSpectrogramFrequency(spectrum.frequencies[0])}–${formatSpectrogramFrequency(spectrum.frequencies[spectrum.height - 1])} Hz` : "Up to 60 log-spaced analysis bins"} · true-Hz axis limited to Nyquist · pre-click log-power Z-score${spectrum ? ` · Analysis: ${spectrogramAnalysisRange(spectrum)}${spectrum.tiled ? " · overlapping tiles, time-bin averaged overview" : " · exact full-window transform"}` : ""}${spectrum?.warnings.length ? ` · ${spectrum.warnings.join(" · ")}` : ""}`}>
-      <strong>{channelCount > 1 ? `Average (${channelCount})` : label}</strong>
+    <div className="spectrogram-label" title={`${label} · Active montage at native sample rate · MATLAB Gabor wavelets · ${spectrum ? `${spectrum.height} log-spaced analysis bins ${formatSpectrogramFrequency(spectrum.frequencies[0])}–${formatSpectrogramFrequency(spectrum.frequencies[spectrum.height - 1])} Hz` : "Up to 60 log-spaced analysis bins"} · true-Hz axis limited to Nyquist · pre-click log-power Z-score${spectrum ? ` · Analysis: ${spectrogramAnalysisRange(spectrum)}${spectrum.tiled ? " · overlapping tiles, time-bin averaged overview" : ""}` : ""}${spectrum?.warnings.length ? ` · ${spectrum.warnings.join(" · ")}` : ""}`}>
+      <strong>{channelCount > 1 ? `Average power (${channelCount})` : label}</strong>
       <div className="spectrogram-frequency-axis" aria-label="Frequency (Hz)" style={{ top: SPECTROGRAM_PLOT_TOP, bottom: SPECTROGRAM_PLOT_BOTTOM }}>
         <span className="spectrogram-frequency-title">Frequency (Hz)</span>
         {spectrogramFrequencyTicks(effectiveDisplayMinHz, effectiveDisplayMaxHz).map((frequency) =>

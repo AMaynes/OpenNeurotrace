@@ -18,7 +18,7 @@ test("exposes MATLAB wavelet processing with linked navigation and frequency/col
   const panel = panelSource.slice(panelSource.indexOf("function SpectrogramPanel"));
   const analysis = await readFile(projectFile("src/features/spectrogram/use-workspace-spectrogram.ts"), "utf8");
   assert.match(analysis, /computeFullWindowSpectrogramOffThread/);
-  assert.match(analysis, /matlabSpectrogramInputPlan/);
+  assert.match(analysis, /montagedSpectrogramInputPlan/);
   assert.match(panel, /rasterizeMatlabSpectrogram/);
   assert.match(panel, /Wavelet Z-score/);
   assert.doesNotMatch(panel, /BUZCODE_DEFAULT_SMOOTHING_SECONDS|BUZCODE_SMOOTHING_OPTIONS|thetaRatioOverlay|DPSS|Whitening/);
@@ -64,8 +64,8 @@ test("lets the spectrogram replace the waveform pane without changing the wavefo
   assert.doesNotMatch(analysis, /SPECTROGRAM_EXACT_INPUT_BUDGET_BYTES/);
   assert.doesNotMatch(analysis, /spectrogramCanUseExactSamples/);
   assert.match(page, /setSpectrogramState/);
-  assert.match(analysis, /const spectrogramSourceIndex = display\.primarySourceIndices\[focusedChannel\]/);
-  assert.match(analysis, /matlabSpectrogramInputPlan\(meta, spectrogramSourceIndex, signalViewStart, timebase, anchor, spectrogramChannels\)/);
+  assert.match(analysis, /spectrogramDisplayTraces\(display, focusedChannel, spectrogramChannels\)/);
+  assert.match(analysis, /montagedSpectrogramInputPlan\(meta, montage, JSON\.parse\(tracesKey\), signalViewStart, timebase, anchor\)/);
   assert.match(analysis, /readMatlabSourceWindow\(source, start, \(count \+ 1\) \/ plan\.sampleRate/);
   assert.match(analysis, /windowData\.data\[position\]\.slice\(begin, begin \+ count\)/);
   assert.doesNotMatch(analysis, /data: exact\?\.data \?\? display\.data/);
@@ -82,7 +82,7 @@ test("lets the spectrogram replace the waveform pane without changing the wavefo
 test("keeps spectrogram bins aligned with continuous horizontal panning", async () => {
   const page = await readFile(projectFile("src/features/workspace/workspace.tsx"), "utf8");
 
-  assert.match(page, /spectrum=\{matchingSpectrogram\?\.result/, "the panel receives the completed raw-group spectrum");
+  assert.match(page, /spectrum=\{matchingSpectrogram\?\.result/, "the panel receives the completed mounted-trace spectrum");
   assert.match(page, /spectrogramState\.requestKey === spectrogramInputPlan\.requestKey/,
     "a previous window or baseline is never shown as the new result");
   const panel = await readFile(projectFile("src/features/spectrogram/spectrogram-panel.tsx"), "utf8");
@@ -99,8 +99,8 @@ test("lets Escape clear spectrogram interaction without substituting a different
   const panel = await readFile(projectFile("src/features/spectrogram/spectrogram-panel.tsx"), "utf8");
   const analysis = await readFile(projectFile("src/features/spectrogram/use-workspace-spectrogram.ts"), "utf8");
   assert.match(page, /event\.key === "Escape"[\s\S]*?clearChannelSelection\(\)/);
-  assert.match(analysis, /const spectrogramSourceIndex = display\.primarySourceIndices\[focusedChannel\]/);
-  assert.match(analysis, /matlabSpectrogramInputPlan\(meta, spectrogramSourceIndex/);
+  assert.match(analysis, /spectrogramDisplayTraces\(display, focusedChannel, spectrogramChannels\)/);
+  assert.match(analysis, /montagedSpectrogramInputPlan\(meta, montage/);
   assert.doesNotMatch(analysis, /const spectrogramChannelIndices = useMemo/);
   const localEscape = panel.indexOf('if (matchesShortcut(event, controlBindings, "clear"))');
   const stopPropagation = panel.indexOf("event.stopPropagation()", localEscape);
